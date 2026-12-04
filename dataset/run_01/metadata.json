@@ -4,17 +4,18 @@
   "data_port": "COM7",
   "cfg_baudrate": 115200,
   "data_baudrate": 921600,
-  "profile_cfg": "D:\\Documenten\\Coding\\GitLab\\iwr1843_mmwave_recorder\\indoor_4cm.cfg",
+  "profile_cfg": "indoor_4cm.cfg",
   "chirp_meta": {
-    "frame_period_ms": 33.33,
-    "fps": 30.0,
-    "num_adc_samples": 256,
+    "num_rx": 4,
     "num_tx": 3,
-    "num_loops": 16
+    "num_adc_samples": 256,
+    "num_loops": 16,
+    "frame_period_ms": 33.33,
+    "fps": 30.0
   },
-  "start_us": 1796390962928523,
+  "start_us": 1796398332760397,
   "duration_s": 10.0,
   "one_way_uart_delay_us": 774,
-  "total_frames": 301,
+  "total_frames": 300,
   "dropped_frames": 0
 }

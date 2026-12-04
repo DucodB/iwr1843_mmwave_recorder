@@ -15,7 +15,7 @@ def main():
     duration_s = 10.0
 
     # Option 1: Start at a relative offset in the future (e.g., 1 second from now)
-    start_us = now_us() + 10_000_000
+    start_us = now_us() + 1_000_000
 
     # Option 2: Start at a specific wall-clock UTC time (uncomment to use)
     # target_dt = datetime(2026, 12, 4, 13, 30, 0, tzinfo=timezone.utc)
