@@ -1,0 +1,11 @@
+[project]
+name = "iwr1843-sensession"
+version = "0.3.2"
+description = "PTP-synchronized TI IWR1843BOOST 30 FPS 4D Point Cloud capture module compatible with sensession"
+requires-python = ">=3.10"
+dependencies = [
+    "pyserial>=3.5",
+    "numpy>=1.24",
+    "polars>=1.0",
+    "tomli>=2.0; python_version < '3.11'",
+]
