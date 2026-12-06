@@ -1,12 +1,10 @@
-# ==============================================================================
-# Sensession-style Radar Configuration (Windows & Linux compatible)
-# ==============================================================================
+# Radar Configuration
 
 [radar]
 name = "iwr1843_front"
 
 # Windows: e.g. "COM4" and "COM5" (check Device Manager -> Ports)
-# Linux:   e.g. "/dev/ttyACM0" and "/dev/ttyACM1"
+# Linux:   e.g. "/dev/ttyACM0" and "/dev/ttyACM1 (check ls -l /dev/serial/by-id/)"
 cfg_port = "COM6"
 data_port = "COM7"
 
