@@ -29,6 +29,7 @@ def main():
         out_dir=out_dir,
         duration_s=duration_s,
         start_us=start_us,
+        send_config=True
     )
     print(df)
 

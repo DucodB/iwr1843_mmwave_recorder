@@ -1,13 +1,15 @@
 """
 Standalone TI IWR1843BOOST 4D point cloud recorder (x, y, z, doppler).
 Loads settings from radar_config.toml, aligns with a PTP-disciplined system clock
-via UART RTT calibration + 200 MHz CPU cycle counter, and writes radar.parquet + metadata.json.
+via UART RTT calibration + firmware SYNC_START_CYCLES (200 MHz MSS) + 600 MHz DSP frame-start
+cycle counter, and writes radar.parquet + metadata.json.
 Can be run directly via CLI or imported (`load_config`, `record`, `now_us`) from another script.
 """
 
 import argparse
 import json
 from pathlib import Path
+import re
 import struct
 import threading
 import time
@@ -28,7 +30,9 @@ HEADER_SIZE = struct.calcsize(HEADER_FMT)  # 40 bytes
 TLV_HEADER_FMT = "<2I"
 TLV_HEADER_SIZE = struct.calcsize(TLV_HEADER_FMT)  # 8 bytes
 TLV_DETECTED_POINTS = 1
-R4F_CLOCK_HZ = 200_000_000.0 # 200 MHz CPU cycle counter frequency for the IWR1843BOOST
+
+MSS_CLOCK_HZ = 200_000_000.0  # 200 MHz ARM Cortex-R4F PMU counter (SYNC_START_CYCLES)
+DSS_CLOCK_HZ = 600_000_000.0  # 600 MHz C674x DSP TSCL counter (stats->frameStartTimeStamp)
 
 
 def now_us() -> int:
@@ -65,15 +69,20 @@ def parse_cfg_metadata(cfg_path: Path) -> dict:
             meta["num_rx"] = bin(int(parts[1])).count("1")
             meta["num_tx"] = bin(int(parts[2])).count("1")
         elif line.startswith("profileCfg"):
+            meta["idle_time_us"] = float(parts[2])
+            meta["ramp_end_time_us"] = float(parts[4])
+            meta["chirp_duration_us"] = meta["idle_time_us"] + meta["ramp_end_time_us"]
             meta["num_adc_samples"] = int(parts[10])
         elif line.startswith("frameCfg"):
             meta["num_loops"] = int(parts[3])
             meta["frame_period_ms"] = float(parts[5])
             meta["fps"] = round(1000.0 / meta["frame_period_ms"], 2)
+    meta["active_frame_us"] = round(
+        meta["chirp_duration_us"] * meta["num_tx"] * meta["num_loops"], 3
+    )
     return meta
 
-
-# run packet reader in a separate thread 
+#  Background thread that drains the UART data port and extracts complete TLV packets.
 class PacketReader(threading.Thread):
     def __init__(self, ser: serial.Serial):
         super().__init__(daemon=True)
@@ -118,9 +127,11 @@ class PacketReader(threading.Thread):
                 del buf[:total_len]
 
 
-def send_cfg(cfg_ser: serial.Serial, cfg_path: Path) -> dict:
+def send_cfg(cfg_ser: serial.Serial, cfg_path: Path, send_config : bool) -> dict:
+    """Send chirp configuration lines to the CLI port without issuing sensorStart."""
     chirp_meta = parse_cfg_metadata(cfg_path)
-    # Stop any previous run and discard stale responses before configuring.
+    if not send_config:
+        return chirp_meta
     cfg_ser.write(b"sensorStop\n")
     time.sleep(0.1)
     cfg_ser.reset_input_buffer()
@@ -135,7 +146,6 @@ def send_cfg(cfg_ser: serial.Serial, cfg_path: Path) -> dict:
         if "Error" in resp:
             raise RuntimeError(f"Radar error on '{line}': {resp.strip()}")
     return chirp_meta
-
 
 def measure_one_way_delay_us(cfg_ser: serial.Serial, samples: int = 20) -> int:
     # Clear the input and synchronize with the command prompt before timing responses.
@@ -158,7 +168,21 @@ def measure_one_way_delay_us(cfg_ser: serial.Serial, samples: int = 20) -> int:
         raise RuntimeError("Failed to measure UART RTT on CFG port.")
     return int(np.median(rtts)) // 2
 
-# parse a single radar packet into frame number, CPU cycles, and detected points
+# read cli output after 'sensorStart' until 'SYNC_START_CYCLES <uint>' is printed. Returns the cycle count elapsed between sensorStart and first frame trigger (200 MHz MSS R4F cycles).
+def read_sync_start_cycles(cfg_ser: serial.Serial, timeout_s: float = 1.0) -> int:
+    deadline = time.monotonic() + timeout_s
+    buf = ""
+    while time.monotonic() < deadline:
+        chunk = cfg_ser.read(cfg_ser.in_waiting or 1).decode("ascii", errors="ignore")
+        if chunk:
+            buf += chunk
+            match = re.search(r"SYNC_START_CYCLES\s+(\d+)", buf)
+            if match:
+                return int(match.group(1))
+    raise TimeoutError(f"Timed out waiting for SYNC_START_CYCLES on CFG port. Buffer: {buf!r}")
+
+
+# Parse a single radar packet into (frame_number, dsp_cpu_cycles, points[N, 4]).
 def parse_packet(pkt: bytes) -> tuple[int, int, np.ndarray]:
     _, _, _, _, frame_num, cpu_cycles, num_obj, num_tlvs, _ = struct.unpack_from(
         HEADER_FMT, pkt, 0
@@ -185,6 +209,7 @@ def record(
     out_dir: Path,
     duration_s: float,
     start_us: int | None = None,
+    send_config: bool = True,
 ) -> pl.DataFrame:
     """
     Configure the radar, calibrate UART RTT, wait until `start_us` (Unix epoch microseconds),
@@ -194,9 +219,8 @@ def record(
     data_ser = serial.Serial(cfg["data_port"], baudrate=cfg["data_baudrate"], timeout=0.05)
 
     try:
-        chirp_meta = send_cfg(cfg_ser, cfg["profile_cfg"])
+        chirp_meta = send_cfg(cfg_ser, cfg["profile_cfg"], send_config)
         data_ser.reset_input_buffer()
-        # UART command timing is offset by the estimated delay when choosing when to start.
         one_way_us = measure_one_way_delay_us(cfg_ser, samples=cfg["rtt_samples"])
         print(f"[SYNC] Estimated one-way UART delay: {one_way_us} us")
 
@@ -211,14 +235,25 @@ def record(
         if fire_us < now_us():
             raise RuntimeError(f"start_us ({start_str}) is already in the past!")
 
-        print(f"[SYNC] Waiting to start '{cfg['name']}' at {start_str} us for {duration_s}s...")
-        # Sleep for the coarse wait, then spin briefly for a tighter start time.
+        print(f"[SYNC] Waiting to start '{cfg['name']}' at {start_str} = {fire_us} us for {duration_s}s...")
         while now_us() < fire_us - 1_000:
             time.sleep(0.001)
         while now_us() < fire_us:
             pass
-        cfg_ser.write(b"sensorStart\n")
-        print(f"[SYNC] Started recording")
+
+        cfg_ser.reset_input_buffer()
+        if send_config:
+            cfg_ser.write(b"sensorStart\n")
+        else:
+            cfg_ser.write(b"sensorStart 0\n")
+
+        # Read firmware-reported startup delay (200 MHz MSS R4F cycles) between CLI trigger and Frame 1
+        sync_start_cycles = read_sync_start_cycles(cfg_ser, timeout_s=1.0)
+        startup_delay_us = sync_start_cycles / (MSS_CLOCK_HZ / 1_000_000.0)
+        print(
+            f"[SYNC] Started recording (SYNC_START_CYCLES={sync_start_cycles} -> "
+            f"{startup_delay_us:.1f} us init delay)"
+        )
 
         end_us = start_us + int(duration_s * 1_000_000)
         while now_us() < end_us:
@@ -236,6 +271,7 @@ def record(
     if not parsed:
         raise RuntimeError("No frames captured! Check COM ports and 5V/3A power supply.")
 
+    # Extract 32-bit DSP frame-start cycle counts (600 MHz TSCL, wraps every ~7.16 s)
     cycles = np.array([p[1] for p in parsed], dtype=np.uint64)
     unwrapped = np.zeros_like(cycles)
     unwrapped[0] = cycles[0]
@@ -246,12 +282,23 @@ def record(
             offset += np.uint64(1 << 32)
         unwrapped[i] = cycles[i] + offset
 
-    # Convert counter ticks to microseconds relative to the scheduled start time.
-    timestamps_us = start_us + np.round(
-        (unwrapped - unwrapped[0]).astype(np.float64) * 1_000_000.0 / R4F_CLOCK_HZ
+    # Set Frame 1 to `fire_us + one_way_us + startup_delay_us` (= `start_us + startup_delay_us`).
+    # If Frame 1 was dropped, shift by `(first_frame_num - 1) * frame_period_us`.
+    first_frame_num = parsed[0][0]
+    frame_period_us = chirp_meta["frame_period_ms"] * 1_000.0
+    first_frame_start_us = (
+        fire_us
+        + one_way_us
+        + startup_delay_us
+        + (first_frame_num - 1) * frame_period_us
+    )
+
+    # Convert 600 MHz DSP counter ticks to microseconds relative to the first captured frame
+    timestamps_us = np.round(
+        first_frame_start_us
+        + (unwrapped - unwrapped[0]).astype(np.float64) * 1_000_000.0 / DSS_CLOCK_HZ
     ).astype(np.int64)
 
-    # Keep one row per frame, with points represented as [x, y, z, v] tuples.
     rows = [
         {
             "timestamp_us": int(ts),
@@ -295,8 +342,13 @@ def record(
         "profile_cfg": str(cfg["profile_cfg"]),
         "chirp_meta": chirp_meta,
         "start_us": start_us,
+        "first_frame_start_us": int(round(first_frame_start_us)),
         "duration_s": duration_s,
         "one_way_uart_delay_us": one_way_us,
+        "sync_start_cycles": sync_start_cycles,
+        "startup_delay_us": round(startup_delay_us, 3),
+        "mss_clock_hz": MSS_CLOCK_HZ,
+        "dss_clock_hz": DSS_CLOCK_HZ,
         "total_frames": len(df),
         "dropped_frames": dropped,
     }
@@ -307,12 +359,12 @@ def record(
 
 
 if __name__ == "__main__":
-    # Expose configuration, destination, duration, and optional delayed start on the CLI.
     parser = argparse.ArgumentParser(description="Record TI IWR1843BOOST 4D point clouds to Parquet")
     parser.add_argument("--config", type=Path, default=Path("radar_config.toml"), help="TOML config file")
     parser.add_argument("--out-dir", type=Path, default=Path("dataset/run_01"), help="Output directory")
     parser.add_argument("--duration", type=float, default=10.0, help="Recording duration in seconds")
     parser.add_argument("--start-us", type=int, default=None, help="Optional PTP Unix epoch start (us)")
+    parser.add_argument("--skip-config", action="store_true", help="disable sending radar config to CFG port")
     args = parser.parse_args()
 
     cfg = load_config(args.config)
@@ -321,4 +373,5 @@ if __name__ == "__main__":
         out_dir=args.out_dir,
         duration_s=args.duration,
         start_us=args.start_us,
+        send_config=not args.skip_config
     )
