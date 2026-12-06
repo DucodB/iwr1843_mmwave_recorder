@@ -58,12 +58,16 @@
 #include <ti/control/mmwavelink/mmwavelink.h>
 #include <ti/utils/cli/cli.h>
 #include <ti/utils/mathutils/mathutils.h>
+#include <ti/utils/cycleprofiler/cycle_profiler.h>
 
 /* Demo Include Files */
 #include <ti/demo/xwr18xx/mmw/include/mmw_config.h>
 #include <ti/demo/xwr18xx/mmw/mss/mmw_mss.h>
 #include <ti/demo/utils/mmwdemo_adcconfig.h>
 #include <ti/demo/utils/mmwdemo_rfparser.h>
+
+extern volatile uint32_t gSensorStartCycle;
+extern volatile uint8_t gFirstFrameTriggerCycleValid;
 
 /**************************************************************************
  *************************** Local function prototype****************************
@@ -123,6 +127,7 @@ static int32_t MmwDemo_CLISensorStart (int32_t argc, char* argv[])
 {
     bool        doReconfig = true;
     int32_t     retVal = 0;
+    uint32_t    commandReceivedCycle = Cycleprofiler_getTimeStamp(); /* store cycle count when startSensor is received */
 
     /*  Only following command syntax will be supported 
         sensorStart
@@ -305,6 +310,8 @@ static int32_t MmwDemo_CLISensorStart (int32_t argc, char* argv[])
             return -1;
         }
     }
+    gSensorStartCycle = commandReceivedCycle;
+    gFirstFrameTriggerCycleValid = 0U;
     retVal = MmwDemo_startSensor();
     if(retVal != 0)
     {

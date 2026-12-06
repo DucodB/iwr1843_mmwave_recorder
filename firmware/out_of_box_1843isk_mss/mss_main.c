@@ -677,6 +677,9 @@
  *  Global Variable for tracking information required by the mmw Demo
  */
 MmwDemo_MSS_MCB    gMmwMssMCB;
+volatile uint32_t gSensorStartCycle;
+static volatile uint32_t gFirstFrameTriggerCycle;
+volatile uint8_t gFirstFrameTriggerCycleValid;
 
 /**
  * @brief
@@ -1313,6 +1316,20 @@ static void MmwDemo_transmitProcessedOutput
     header.timeCpuCycles = stats->frameStartTimeStamp;
     header.frameNumber = stats->frameStartIntCounter;
     header.subFrameNumber = result->subFrameIdx;
+
+    /* print cycle difference between received startSensor and first frame start */
+    if ((stats->frameStartIntCounter == 1U) && (result->subFrameIdx == 0U))
+    {
+        if (gFirstFrameTriggerCycleValid != 0U)
+        {
+            uint32_t startupCycles = gFirstFrameTriggerCycle - gSensorStartCycle;
+            CLI_write("SYNC_START_CYCLES %u\n", startupCycles);
+        }
+        else
+        {
+            CLI_write("SYNC_START_CYCLES unavailable: frame trigger event not received\n");
+        }
+    }
 
     UART_writePolling (uartHandle,
                        (uint8_t*)&header,
@@ -2082,6 +2099,12 @@ static int32_t MmwDemo_eventCallbackFxn(uint16_t msgId, uint16_t sbId, uint16_t 
                 }
                 case RL_RF_AE_FRAME_TRIGGER_RDY_SB:
                 {
+                    /* Record the MSS cycle count when the first BSS frame-trigger-ready event is received. */          
+                    if (gFirstFrameTriggerCycleValid == 0U)
+                    {
+                        gFirstFrameTriggerCycle = Cycleprofiler_getTimeStamp();
+                        gFirstFrameTriggerCycleValid = 1U;
+                    }
                     gMmwMssMCB.stats.frameTriggerReady++;
                     break;
                 }
