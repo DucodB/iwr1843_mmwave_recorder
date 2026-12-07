@@ -1,0 +1,5 @@
+clapping
+waving
+squatting
+jumping
+boxing

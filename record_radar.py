@@ -210,11 +210,17 @@ def record(
     duration_s: float,
     start_us: int | None = None,
     send_config: bool = True,
+    label: str | None = None,
 ) -> pl.DataFrame:
     """
     Configure the radar, calibrate UART RTT, wait until `start_us` (Unix epoch microseconds),
     record for `duration_s` seconds, and save radar.parquet + metadata.json to `out_dir`.
     """
+    if label is not None:
+        label = label.strip()
+    else:
+        label = ""
+
     cfg_ser = serial.Serial(cfg["cfg_port"], baudrate=cfg["cfg_baudrate"], timeout=1.0)
     data_ser = serial.Serial(cfg["data_port"], baudrate=cfg["data_baudrate"], timeout=0.05)
 
@@ -304,6 +310,7 @@ def record(
             "timestamp_us": int(ts),
             "frame_number": int(fnum),
             "num_points": int(len(pts)),
+            "label": label,
             "points": pts.tolist(),  # [num_points, 4] -> (x, y, z, v)
         }
         for ts, (fnum, _, pts) in zip(timestamps_us, parsed)
@@ -315,6 +322,7 @@ def record(
             "timestamp_us": pl.Int64,
             "frame_number": pl.UInt32,
             "num_points": pl.UInt16,
+            "label": pl.String,
             "points": pl.List(pl.List(pl.Float32)),
         },
     )
@@ -340,6 +348,7 @@ def record(
         "cfg_baudrate": cfg["cfg_baudrate"],
         "data_baudrate": cfg["data_baudrate"],
         "profile_cfg": str(cfg["profile_cfg"]),
+        "label": label,
         "chirp_meta": chirp_meta,
         "start_us": start_us,
         "first_frame_start_us": int(round(first_frame_start_us)),
@@ -364,6 +373,7 @@ if __name__ == "__main__":
     parser.add_argument("--out-dir", type=Path, default=Path("dataset/run_01"), help="Output directory")
     parser.add_argument("--duration", type=float, default=10.0, help="Recording duration in seconds")
     parser.add_argument("--start-us", type=int, default=None, help="Optional PTP Unix epoch start (us)")
+    parser.add_argument("--label", type=str, default=None, help="Activity label to store with every frame")
     parser.add_argument("--skip-config", action="store_true", help="disable sending radar config to CFG port")
     args = parser.parse_args()
 
@@ -373,5 +383,6 @@ if __name__ == "__main__":
         out_dir=args.out_dir,
         duration_s=args.duration,
         start_us=args.start_us,
-        send_config=not args.skip_config
+        send_config=not args.skip_config,
+        label=args.label,
     )
