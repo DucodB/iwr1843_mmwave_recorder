@@ -1,6 +1,7 @@
 from datetime import datetime, timezone
 from pathlib import Path
 from random import randint
+import argparse
 
 import threading
 import tkinter as tk
@@ -9,13 +10,22 @@ from record_radar import load_config, now_us, record
 
 
 def main():
+    parser = argparse.ArgumentParser(description="Record multiple sessions of radar data for different activities")
+    parser.add_argument("--duration", type=float, default=5.0, help="Recording duration in seconds")
+    parser.add_argument("--session_name", type=str, default="session_1", help="Output directory")
+    parser.add_argument("--iterations", type=int, default=20, help="Number of iterations")
+
+    args = parser.parse_args()
+
     cfg = load_config(Path("radar_config.toml"))
-    out_dir = Path("dataset/session_x/")
-    duration_s = 5.0
+    out_dir = Path("dataset/" + args.session_name)
+    duration_s = args.duration
 
     # read activites from activities.md
     with open("activities.md", "r") as f:
         activities = f.read().splitlines()
+
+    print(f"Starting recording session for {len(activities)} activities for {duration_s} seconds each. Output directory: {out_dir}")
 
     root = tk.Tk()
     root.configure(bg="black")
@@ -31,10 +41,11 @@ def main():
         bg="black",
     )
     label.pack(expand=True)
+    
 
 
     def run():
-        for i in range (20):
+        for i in range (args.iterations):
             rnd = randint(0, len(activities) - 1)
             activity = activities[rnd]
             start_us = now_us() + 2_000_000
