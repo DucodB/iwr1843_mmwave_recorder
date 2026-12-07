@@ -8,4 +8,5 @@ dependencies = [
     "numpy>=1.24",
     "polars>=1.0",
     "tomli>=2.0; python_version < '3.11'",
+    "torch>=2.14.1",
 ]

@@ -1,5 +1,5 @@
 clapping
 waving
 squatting
-jumping
 boxing
+flying

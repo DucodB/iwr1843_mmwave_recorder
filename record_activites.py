@@ -10,7 +10,7 @@ from record_radar import load_config, now_us, record
 
 def main():
     cfg = load_config(Path("radar_config.toml"))
-    out_dir = Path("dataset/session_1/")
+    out_dir = Path("dataset/session_x/")
     duration_s = 5.0
 
     # read activites from activities.md
@@ -54,8 +54,10 @@ def main():
                 label = activity
             )
             print(f"Recorded {len(df)} samples for activity: {activity}")
+        root.after(0, text.set, "Done")
     threading.Thread(target=run, daemon=True).start()
     root.mainloop()
+
 
 if __name__ == "__main__":
     main()

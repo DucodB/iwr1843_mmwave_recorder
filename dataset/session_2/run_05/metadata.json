@@ -1,0 +1,31 @@
+{
+  "name": "iwr1843_front",
+  "cfg_port": "COM6",
+  "data_port": "COM7",
+  "cfg_baudrate": 115200,
+  "data_baudrate": 921600,
+  "profile_cfg": "indoor_4cm.cfg",
+  "label": "clapping",
+  "chirp_meta": {
+    "num_rx": 4,
+    "num_tx": 3,
+    "idle_time_us": 77.0,
+    "ramp_end_time_us": 7.0,
+    "chirp_duration_us": 84.0,
+    "num_adc_samples": 256,
+    "num_loops": 16,
+    "frame_period_ms": 33.333,
+    "fps": 30.0,
+    "active_frame_us": 4032.0
+  },
+  "start_us": 1796641320582546,
+  "first_frame_start_us": 1796641320583151,
+  "duration_s": 5.0,
+  "one_way_uart_delay_us": 754,
+  "sync_start_cycles": 120947,
+  "startup_delay_us": 604.735,
+  "mss_clock_hz": 200000000.0,
+  "dss_clock_hz": 600000000.0,
+  "total_frames": 150,
+  "dropped_frames": 0
+}

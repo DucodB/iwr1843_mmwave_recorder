@@ -57,6 +57,13 @@ Choose a different config, output directory, or duration with the CLI options:
 python record_radar.py --config radar_config.toml --out-dir dataset/run_02 --duration 30
 ```
 
+Attach an activity label to every frame in the recording's Parquet file with
+`--label`:
+
+```powershell
+python record_radar.py --out-dir har_training/data/session_01 --duration 30 --label walking
+```
+
 To schedule a start at a Unix epoch time in **microseconds**, pass
 `--start-us`. The value must be in the future when the recorder reaches the
 start-wait step:
@@ -86,6 +93,7 @@ Each run writes two files under the selected output directory:
     of the radar frame**
   - `frame_number`: frame number reported by the radar
   - `num_points`: number of detected points
+  - `label`: optional activity label supplied with `--label`
   - `points`: detected `(x, y, z, doppler)` values for that frame
 - `metadata.json`: radar name and ports, profile, extracted chirp settings,
   scheduled and first-frame times, UART delay/startup calibration values,
@@ -94,6 +102,57 @@ Each run writes two files under the selected output directory:
 All points in a frame share that frame's timestamp; the recorder does not assign
 separate timestamps to individual points. Missing frame numbers are reported
 as dropped frames.
+
+## Activity recognition (HAR)
+
+The optional CNN trainer is in [`har_training/har_cnn.py`](har_training/har_cnn.py).
+Install PyTorch in the Python environment used to run the trainer:
+
+```powershell
+python -m pip install torch
+```
+
+Collect multiple independent sessions for every activity, each in its own
+directory. Labels are read from each Parquet file's `label` column, so the
+directory names do not need to represent activities:
+
+```text
+har_training/data/
+  walking_session_01/radar.parquet  # recorded with --label walking
+  walking_session_02/radar.parquet  # recorded with --label walking
+  sitting_session_01/radar.parquet  # recorded with --label sitting
+  sitting_session_02/radar.parquet  # recorded with --label sitting
+```
+
+Train the model; the default checkpoint is `har_training/har_model.pt`:
+
+```powershell
+python har_training/har_cnn.py train
+```
+
+Override the data location or training parameters as needed:
+
+```powershell
+python har_training/har_cnn.py train --data-dir path/to/labeled_data --max-points 128 --epochs 40
+```
+
+The script makes an 80/20 train/validation split by complete recording session
+(each `radar.parquet` file). It requires at least
+two sessions per activity so each class can appear in both sets; with very few
+sessions the per-class ratio is necessarily approximate. Each complete
+recording is one training example: the point-cloud encoder processes its frames
+and temporal 1D convolutions classify the sequence. Session lengths may differ;
+training uses one session per batch. `timestamp_us` is not used as a model
+input.
+
+Classify a complete held-out session with a trained checkpoint:
+
+```powershell
+python har_training/har_cnn.py predict har_training/har_model.pt path/to/radar.parquet
+```
+
+The output gives one predicted activity and confidence for the session, along
+with whether it matches the Parquet label. 
 
 ## Firmware and timestamps
 
