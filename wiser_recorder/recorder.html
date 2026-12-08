@@ -1,0 +1,3061 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>WISE Dataset Recorder</title>
+  <style>
+    body {
+      font-family: system-ui, sans-serif;
+      background: #0a0a0a;
+      color: #fff;
+      margin: 0;
+    }
+
+    .header {
+      text-align: center;
+      padding: 8px 12px;
+    }
+
+    .header h1 {
+      margin: 0;
+    }
+
+    .container {
+      margin: 0 auto;
+      padding: 8px 16px;
+    }
+
+    .panel {
+      background: #111;
+      border: 1px solid #222;
+      border-radius: 10px;
+      margin: 12px 0;
+    }
+
+    .panel-header {
+      padding: 12px 16px;
+      font-weight: 700;
+      border-bottom: 1px solid #222;
+    }
+
+    .panel-content {
+      padding: 16px;
+    }
+
+    label {
+      display: block;
+      font-size: 14px;
+      margin: 8px 0 4px;
+    }
+
+    input,
+    select {
+      width: 100%;
+      padding: 8px;
+      border-radius: 6px;
+      border: 1px solid #333;
+      background: #1a1a1a;
+      color: #fff;
+    }
+
+    .row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 16px;
+    }
+
+    .row-profiles {
+      grid-template-columns: auto auto auto;
+      align-items: end;
+      gap: 12px;
+      justify-content: start;
+    }
+
+    .row-compact {
+      display: flex;
+      gap: 8px;
+      align-items: flex-end;
+      justify-content: flex-start;
+    }
+
+    .actions {
+      display: flex;
+      gap: 12px;
+      margin-top: 12px;
+    }
+
+    .btn {
+      padding: 10px 16px;
+      border: 0;
+      border-radius: 8px;
+      color: #fff;
+      cursor: pointer;
+    }
+
+    .btn-primary {
+      background: #e63946;
+    }
+
+    .btn-warn {
+      background: #c1121f;
+    }
+
+    .btn-secondary {
+      background: #1a1a1a;
+      color: #fff;
+      border: 1px solid #333;
+    }
+
+    .btn:disabled {
+      opacity: 0.6;
+      cursor: not-allowed;
+    }
+
+    /* Slightly larger buttons in Recording Controls header for touch targets */
+    .panel-header .panel-actions .btn {
+      padding: 12px 16px;
+      font-size: 14px;
+    }
+
+    .compact-input {
+      width: 120px !important;
+    }
+
+    .epoch-box {
+      display: inline-block;
+      padding: 6px 10px;
+      border-radius: 8px;
+      background: #1a1a1a;
+      color: #fff;
+      border: 0;
+      font-variant-numeric: tabular-nums;
+      letter-spacing: 0.5px;
+    }
+
+    .record-list {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px 16px;
+      align-items: start;
+      padding-left: 0;
+    }
+
+    .record-list label {
+      display: flex;
+      align-items: flex-start;
+      gap: 8px;
+      margin: 0;
+      padding: 0;
+      line-height: 1.3;
+    }
+
+    /* Ensure checkboxes don't stretch to 100% width from the global input rule */
+    .record-list input[type="checkbox"] {
+      width: auto !important;
+      margin: 0;
+      flex: 0 0 auto;
+    }
+
+    .spaced {
+      margin-top: 16px;
+    }
+
+    .profile-select {
+      width: 260px;
+      max-width: 100%;
+    }
+
+    .ip-input {
+      width: 220px;
+      max-width: 100%;
+    }
+
+    #record-types {
+      align-items: flex-start;
+    }
+
+    .timer {
+      text-align: center;
+      padding: 24px;
+    }
+
+    .timer .phase {
+      font-weight: 800;
+      letter-spacing: 1px;
+      margin-bottom: 8px;
+    }
+
+    .timer .count {
+      font-size: 64px;
+      font-weight: 900;
+      color: #9ca3af;
+      text-shadow: 0 2px 6px rgba(0, 0, 0, 0.35);
+    }
+
+    .timer .count.countdown {
+      color: #e63946;
+    }
+
+    /* Make timer text much larger for distance viewing */
+    .panel#timer-panel .timer .phase {
+      font-size: 28px;
+    }
+
+    .panel#timer-panel .timer .count {
+      font-size: 140px;
+    }
+
+    .panel#timer-panel .timer #timer-activities {
+      font-size: 128px;
+    }
+
+    .panel#timer-panel .timer #upnext-name {
+      font-size: 96px !important;
+    }
+
+    .panel#timer-panel .timer #upnext-label {
+      font-size: 36px;
+      font-weight: 700;
+      opacity: 0.75;
+      letter-spacing: 0.5px;
+    }
+
+    .panel#timer-panel .timer #next-activity-name {
+      font-size: 128px !important;
+    }
+
+    .panel#timer-panel .timer #next-label {
+      font-size: 40px;
+      font-weight: 700;
+      opacity: 0.75;
+      letter-spacing: 0.5px;
+    }
+
+    .panel#timer-panel .timer #timer-person-label {
+      font-size: 28px;
+    }
+
+    .panel#timer-panel .timer #timer-ps-warning {
+      font-size: 22px;
+    }
+
+    /* Big activity prompt visible during recording when enabled */
+    .timer #timer-activities {
+      margin-top: 16px;
+      font-size: 64px;
+      font-weight: 900;
+      line-height: 1.1;
+      text-align: center;
+      color: #4ade80;
+      text-shadow: 0 2px 6px rgba(0, 0, 0, 0.35);
+      display: none;
+    }
+
+    .success {
+      color: #4caf50;
+      margin-top: 8px;
+      font-size: 14px;
+    }
+
+    /* Persistent success banner under controls */
+    #success-panel {
+      display: none;
+      margin-bottom: 10px;
+      padding: 10px;
+      border-radius: 8px;
+      background: rgba(76, 175, 80, 0.12);
+      border: 1px solid rgba(76, 175, 80, 0.5);
+      color: #c8f0c8;
+    }
+
+    /* Stream status coloring */
+    #ps-stream-indicator.on {
+      color: #4caf50;
+      font-weight: 800;
+    }
+
+    #ps-stream-indicator.off {
+      color: #e63946;
+      font-weight: 800;
+    }
+
+    /* Mirror styling for header stream indicator */
+    #ps-stream-indicator-top.on {
+      color: #4caf50;
+      font-weight: 800;
+    }
+
+    #ps-stream-indicator-top.off {
+      color: #e63946;
+      font-weight: 800;
+    }
+
+    #ps-keepalive-btn.keepalive-on {
+      background: #16a34a;
+      color: #fff;
+      border-color: #15803d;
+    }
+
+    #ps-keepalive-btn.keepalive-off {
+      background: #374151;
+      color: #9ca3af;
+      border-color: #4b5563;
+    }
+
+    /* Section theming */
+    .section {
+      margin-top: 12px;
+      padding: 12px 14px 14px;
+      border-radius: 10px;
+      position: relative;
+    }
+
+    .section-title {
+      font-weight: 700;
+      font-size: 13px;
+      letter-spacing: 0.5px;
+      text-transform: uppercase;
+      opacity: 0.9;
+      margin: 0 0 6px;
+    }
+
+    /* Normalize internal element spacing so titles across sections look consistent */
+    .sec-ps .row-profiles,
+    .sec-timing .row-compact:first-of-type,
+    .sec-activities .row.row-compact {
+      margin-top: 4px !important;
+    }
+
+    /* Ensure consistent vertical offset below every section title */
+    .section .section-title+* {
+      margin-top: 4px !important;
+    }
+
+    .sec-what {
+      background: #0f0f0f;
+      border: 1px solid #222;
+    }
+
+    .sec-ps {
+      background: #0f0f0f;
+      border: 1px solid #222;
+    }
+
+    .sec-activities {
+      background: #0f0f0f;
+      border: 1px solid #222;
+    }
+
+    .sec-timing {
+      background: #0f0f0f;
+      border: 1px solid #222;
+    }
+
+    .sec-esp {
+      background: #0f0f0f;
+      border: 1px solid #222;
+    }
+
+    .sec-wifi {
+      background: #0f0f0f;
+      border: 1px solid #222;
+    }
+
+    /* Minimize gap above first settings panel */
+    .container>.panel:first-of-type {
+      margin-top: 4px;
+    }
+
+    /* Normalize spacing immediately after section titles */
+    .section .section-title+.row label,
+    .section .section-title+.row-compact label {
+      margin-top: 2px;
+    }
+
+    /* Thin section separator line */
+    .section-sep {
+      height: 1px;
+      background: #222;
+      border: none;
+      margin: 10px 0;
+    }
+
+    /* WiFi band toggle */
+    .band-toggle {
+      display: flex;
+      gap: 0;
+      border-radius: 8px;
+      overflow: hidden;
+      border: 1px solid #333;
+      width: fit-content;
+      margin-top: 6px;
+    }
+
+    .band-toggle input[type="radio"] {
+      display: none;
+    }
+
+    .band-toggle label {
+      display: block;
+      padding: 8px 20px;
+      cursor: pointer;
+      background: #1a1a1a;
+      color: #888;
+      border: none;
+      margin: 0;
+      font-size: 14px;
+      transition: background 0.15s, color 0.15s;
+    }
+
+    .band-toggle input[type="radio"]:checked+label {
+      background: #e63946;
+      color: #fff;
+      font-weight: 700;
+    }
+
+    /* Receiver checkboxes */
+    .receiver-list {
+      display: flex;
+      gap: 16px;
+      flex-wrap: wrap;
+      margin-top: 6px;
+    }
+
+    .receiver-list label {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      margin: 0;
+    }
+
+    .receiver-list input[type="checkbox"] {
+      width: auto !important;
+      flex: 0 0 auto;
+    }
+
+    /* Instant CSS tooltip */
+    .info-icon {
+      cursor: help;
+      opacity: 0.7;
+      font-size: 12px;
+      border: 1px solid currentColor;
+      border-radius: 50%;
+      display: inline-block;
+      width: 15px;
+      height: 15px;
+      line-height: 15px;
+      text-align: center;
+      margin-left: 4px;
+      vertical-align: middle;
+      position: relative;
+    }
+
+    .info-icon::after {
+      content: attr(data-tip);
+      position: absolute;
+      left: 22px;
+      top: 50%;
+      transform: translateY(-50%);
+      background: #222;
+      border: 1px solid #444;
+      color: #fff;
+      font-size: 12px;
+      font-weight: 400;
+      text-transform: none;
+      letter-spacing: normal;
+      white-space: pre;
+      padding: 6px 10px;
+      border-radius: 6px;
+      pointer-events: none;
+      z-index: 100;
+      opacity: 0;
+      width: max-content;
+    }
+
+    .info-icon:hover::after {
+      opacity: 1;
+    }
+
+    .btn-xs {
+      padding: 3px 8px;
+      font-size: 11px;
+      border-radius: 5px;
+    }
+
+    /* Session conflict modal */
+    #session-conflict-overlay {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.75);
+      z-index: 1000;
+      align-items: center;
+      justify-content: center;
+    }
+    #session-conflict-overlay.visible {
+      display: flex;
+    }
+    #session-conflict-modal {
+      background: #1a1a1a;
+      border: 1px solid #444;
+      border-radius: 12px;
+      padding: 28px 32px;
+      max-width: 440px;
+      width: 90%;
+      text-align: center;
+    }
+    #session-conflict-modal h2 {
+      margin: 0 0 12px;
+      font-size: 20px;
+      color: #e63946;
+    }
+    #session-conflict-modal p {
+      margin: 0 0 20px;
+      color: #ccc;
+      line-height: 1.5;
+      font-size: 14px;
+    }
+    #session-conflict-modal .modal-actions {
+      display: flex;
+      gap: 12px;
+      justify-content: center;
+    }
+  </style>
+</head>
+
+<body>
+  <div class="header">
+    <h1>WISE Dataset Recorder</h1>
+  </div>
+  <div class="container">
+    <!-- Always-visible messages above Recording Controls -->
+    <div id="success-panel"></div>
+    <div id="error-panel"
+      style="display:none; margin-bottom:10px; padding:10px; border-radius:8px; background: rgba(231,76,60,0.15); border:1px solid rgba(231,76,60,0.6); color:#ffdede;">
+    </div>
+    <!-- Device reachability bar -->
+    <div id="device-status-bar"
+      style="margin-bottom:8px; padding:6px 14px; border-radius:8px; background:rgba(255,255,255,0.04); border:1px solid rgba(255,255,255,0.1); display:flex; gap:18px; align-items:center; flex-wrap:wrap; font-size:13px;">
+      <span style="opacity:0.55; font-size:12px; white-space:nowrap;">Device reachability:</span>
+      <span id="dstat-site-label" style="opacity:0.55; font-size:12px; white-space:nowrap; display:none;"></span>
+      <span style="display:flex;align-items:center;gap:5px;"><span id="dstat-mocap"
+          style="display:inline-block;width:10px;height:10px;border-radius:50%;background:#555;flex-shrink:0;"></span><span
+          id="dstat-mocap-label">PhaseSpace</span></span>
+      <span style="display:flex;align-items:center;gap:5px;"><span id="dstat-usrp"
+          style="display:inline-block;width:10px;height:10px;border-radius:50%;background:#555;flex-shrink:0;"></span>USRP</span>
+      <span id="dstat-receivers" style="display:contents;">
+        <span style="display:flex;align-items:center;gap:5px;"><span id="dstat-asus1"
+            style="display:inline-block;width:10px;height:10px;border-radius:50%;background:#555;flex-shrink:0;"></span>asus1</span>
+        <span style="display:flex;align-items:center;gap:5px;"><span id="dstat-asus2"
+            style="display:inline-block;width:10px;height:10px;border-radius:50%;background:#555;flex-shrink:0;"></span>asus2</span>
+        <span style="display:flex;align-items:center;gap:5px;"><span id="dstat-asus3"
+            style="display:inline-block;width:10px;height:10px;border-radius:50%;background:#555;flex-shrink:0;"></span>asus3</span>
+      </span>
+      <span id="chip-cam0" style="display:flex;align-items:center;gap:5px;"><span id="dstat-cam0"
+          style="display:inline-block;width:10px;height:10px;border-radius:50%;background:#555;flex-shrink:0;"></span>cam0</span>
+      <span id="chip-cam1" style="display:flex;align-items:center;gap:5px;"><span id="dstat-cam1"
+          style="display:inline-block;width:10px;height:10px;border-radius:50%;background:#555;flex-shrink:0;"></span>cam1</span>
+      <span id="chip-cam2" style="display:flex;align-items:center;gap:5px;"><span id="dstat-cam2"
+          style="display:inline-block;width:10px;height:10px;border-radius:50%;background:#555;flex-shrink:0;"></span>cam2</span>
+      <span id="chip-cam3" style="display:flex;align-items:center;gap:5px;"><span id="dstat-cam3"
+          style="display:inline-block;width:10px;height:10px;border-radius:50%;background:#555;flex-shrink:0;"></span>cam3</span>
+      <span style="margin-left:auto;opacity:0.4;font-size:11px;" id="dstat-last-update"></span>
+    </div>
+    <div id="controls-panel" class="panel">
+      <div class="panel-header" style="display:flex; align-items:center; justify-content:space-between; gap:12px;">
+        <span>Recording Controls</span>
+        <div class="panel-actions" style="display:flex; gap:8px; align-items:center;">
+          <div id="ps-stream-status-top" style="align-self:center; display:none;">Stream: <span
+              id="ps-stream-indicator-top">unknown</span></div>
+          <button id="start-recording-top-btn" class="btn btn-primary">Start Recording</button>
+          <button id="ps-toggle-stream-top-btn" class="btn btn-secondary" style="display:none;">Start Stream</button>
+          <button id="ps-keepalive-btn" class="btn" style="display:none;">Keep Alive: ON</button>
+        </div>
+      </div>
+      <div class="panel-content">
+        <!-- What to record: compact two-column grid -->
+        <div class="section sec-what">
+          <div class="section-title">What to record</div>
+          <div id="record-types" class="record-list">
+            <label>
+              <input id="chk-phasespace" type="checkbox" />
+              <span id="chk-phasespace-label">PhaseSpace motion capture</span>
+            </label>
+            <label>
+              <input id="chk-csi" type="checkbox" checked />
+              <span>CSI data</span>
+            </label>
+            <label id="lbl-webcam">
+              <input id="chk-webcam" type="checkbox" />
+              <span>Webcam</span>
+            </label>
+            <label id="lbl-phone">
+              <input id="chk-phone" type="checkbox" />
+              <span>Phone camera</span>
+            </label>
+            <label id="lbl-basler">
+              <input id="chk-basler" type="checkbox" />
+              <span>Basler GigE cameras</span>
+            </label>
+            <label>
+              <input id="chk-mmwave" type="checkbox" />
+              <span>mmWave radar</span>
+            </label>
+            <label id="lbl-led">
+              <input id="chk-led" type="checkbox" />
+              <span>Blink ESP LED during TX window</span>
+            </label>
+          </div>
+          <div style="margin-top:12px;">
+            <label for="person-label-select">Person Label</label>
+            <select id="person-label-select" style="width:120px;">
+              <option value="0">Person 0</option>
+              <option value="1">Person 1</option>
+              <option value="2">Person 2</option>
+              <option value="3">Person 3</option>
+              <option value="4">Person 4</option>
+              <option value="5">Person 5</option>
+              <option value="6">Person 6</option>
+              <option value="7">Person 7</option>
+              <option value="8">Person 8</option>
+              <option value="9">Person 9</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- File outputs selection -->
+        <div id="file-outputs-section" class="section sec-what" style="display:none;">
+          <div class="section-title">File outputs (PhaseSpace)</div>
+          <div class="record-list" style="grid-template-columns: auto auto auto;">
+            <label>
+              <input id="chk-out-parquet" type="checkbox" checked />
+              <span>Parquet (.parquet)</span>
+            </label>
+            <label>
+              <input id="chk-out-c3d" type="checkbox" checked />
+              <span>C3D (.c3d)</span>
+            </label>
+            <label>
+              <input id="chk-out-csv" type="checkbox" />
+              <span>CSV (.csv)</span>
+            </label>
+          </div>
+        </div>
+
+        <!-- PhaseSpace section -->
+        <div id="phasespace-section" class="section sec-ps" style="display:none;">
+          <div class="section-title">PhaseSpace</div>
+          <div style="color:#e63946; font-weight:700; font-size:13px; margin-bottom:8px;">⚠ Don't forget to calibrate
+            the system before recording.</div>
+          <!-- Top row: Server IP | Profile | Fetch profiles -->
+          <div class="row row-profiles">
+            <div>
+              <label for="server-ip-input">PhaseSpace Server IP</label>
+              <input id="server-ip-input" class="ip-input" value="192.168.10.230" />
+            </div>
+            <div>
+              <label for="profile-select">PhaseSpace Profile</label>
+              <select id="profile-select" class="profile-select">
+                <option value="">Click 'Fetch profiles'</option>
+              </select>
+            </div>
+            <div style="padding-top:24px;">
+              <button id="fetch-profiles-btn" class="btn btn-secondary">Fetch profiles</button>
+            </div>
+          </div>
+          <div class="section-sep"></div>
+          <!-- Second row: LED strength -->
+          <div class="row row-compact" style="margin-top:8px; align-items:flex-end; gap:12px;">
+            <div id="led-strength-inline" style="display:none; align-items:center; gap:8px; font-size:13px;">
+              <label for="led-strength-range" style="margin:0; opacity:0.95;">LED strength</label>
+              <input id="led-strength-range" type="range" min="0" max="100" value="50" style="width:160px;" />
+              <input id="led-strength-input" type="number" min="0" max="100" value="50" style="width:56px;" />
+            </div>
+          </div>
+          <div class="section-sep"></div>
+
+          <!-- PhaseSpace streaming controls -->
+          <div class="actions spaced" style="align-items:center;">
+            <a id="ps-viewer-btn" class="btn btn-secondary" style="text-decoration:none;"
+               href="/viewer" target="_blank">3D Viewer</a>
+            <button id="ps-toggle-stream-btn" class="btn btn-secondary">Start PhaseSpace Stream</button>
+            <div id="ps-stream-status" style="margin-left:12px; align-self:center;">Stream: <span
+                id="ps-stream-indicator">unknown</span></div>
+          </div>
+        </div>
+
+        <!-- ESP LED section (moved from What to record) -->
+        <div class="section sec-esp" id="esp-section" style="display:none;">
+          <div class="section-title">ESP LED Device</div>
+          <div id="led-advanced" style="margin-top:8px;">
+            <div class="row row-compact" style="align-items:flex-end; gap:12px;">
+              <div style="min-width:200px;">
+                <label for="led-port-input">ESP Port</label>
+                <input id="led-port-input" class="compact-input" type="text" list="led-port-datalist"
+                  placeholder="/dev/ttyACM0" value="/dev/ttyACM0" style="width:100%;" />
+                <datalist id="led-port-datalist"></datalist>
+              </div>
+              <div style="padding-top:24px;">
+                <button id="led-refresh-btn" class="btn btn-secondary" style="min-width:140px;">Detect Ports</button>
+              </div>
+            </div>
+          </div>
+        </div>
+        <!-- Basler section -->
+        <div class="section sec-esp" id="basler-section" style="display:none;">
+          <div class="section-title">Basler GigE Cameras</div>
+          <div style="margin-bottom:8px;">
+            <label style="margin-bottom:6px;">Cameras to record</label>
+            <div class="receiver-list">
+              <label><input type="checkbox" id="chk-bc-0" checked /> cam0</label>
+              <label><input type="checkbox" id="chk-bc-1" checked /> cam1</label>
+              <label><input type="checkbox" id="chk-bc-2" checked /> cam2</label>
+              <label><input type="checkbox" id="chk-bc-3" checked /> cam3</label>
+            </div>
+          </div>
+          <div style="margin-top:10px; display:flex; gap:8px; flex-wrap:wrap;">
+            <a href="/basler" class="btn btn-secondary" style="font-size:12px; text-decoration:none;">Open Live View
+              &amp; Settings →</a>
+          </div>
+          <div id="ptp-status-row" style="display:none;"></div>
+        </div>
+        <!-- WiFi section: band + receivers -->
+        <div class="section sec-wifi">
+          <div class="section-title">WiFi / CSI</div>
+          <div id="band-toggle-wrap">
+            <label style="margin-bottom:4px;">Band</label>
+            <div class="band-toggle">
+              <input type="radio" name="wifi-band" id="band-24" value="2.4ghz" />
+              <label for="band-24">2.4 GHz</label>
+              <input type="radio" name="wifi-band" id="band-5" value="5ghz" checked />
+              <label for="band-5">5 GHz</label>
+            </div>
+          </div>
+          <div style="margin-top:12px;">
+            <label style="margin-bottom:6px;">Receivers <span class="info-icon"
+                data-tip="Receivers come from the active site config&#10;(settings/recorder_config.yaml)">i</span></label>
+            <div class="receiver-list" id="receiver-checkboxes">
+              <label><input type="checkbox" id="chk-rx-asus1" checked /> asus1</label>
+              <label><input type="checkbox" id="chk-rx-asus2" checked /> asus2</label>
+              <label><input type="checkbox" id="chk-rx-asus3" checked /> asus3</label>
+            </div>
+          </div>
+        </div>
+        <!-- Recording Activities section -->
+        <div class="section sec-activities" style="margin-top:12px;">
+          <div class="section-title">Recording Activities</div>
+          <div class="row row-compact" style="align-items:center; gap:12px;">
+            <button id="toggle-activities-btn" class="btn btn-secondary">Show activities during recording</button>
+            <button class="btn btn-secondary" onclick="openActivityEditor()" style="font-size:13px;">Edit
+              Activities</button>
+            <div id="recording-select-container" style="display:none; flex:0 0 auto; align-items:flex-end; gap:8px;">
+              <div style="min-width:180px;">
+                <label for="recording-select" style="margin-top:0;">Recording</label>
+                <select id="recording-select" class="profile-select">
+                  <option value="">Loading...</option>
+                </select>
+              </div>
+              <button id="next-recording-btn" class="btn btn-secondary" style="white-space:nowrap; align-self:flex-end;">Next →</button>
+            </div>
+          </div>
+          <div id="activities-group" style="display:none; margin-top:8px;"></div>
+        </div>
+        <!-- Timing and start section -->
+        <div class="section sec-timing">
+          <div class="section-title">Timing & Start</div>
+          <div class="row row-compact" style="margin-top:0; align-items:flex-end; gap:12px;">
+            <div style="min-width:180px;">
+              <label>Current epoch (s)</label>
+              <div id="current-epoch" class="epoch-box">—</div>
+            </div>
+            <!-- Centered Delay & Duration -->
+            <div class="center-group" style="margin:0 auto; display:flex; gap:12px; align-items:flex-end;">
+              <div>
+                <label for="start-delay-input">Start Delay (s)</label>
+                <input id="start-delay-input" class="compact-input" type="number" min="0" max="60" value="5" />
+              </div>
+              <div>
+                <label for="duration-input">Duration (s)</label>
+                <input id="duration-input" class="compact-input" type="number" min="1" max="300" value="30" />
+              </div>
+            </div>
+            <div style="display:flex; align-items:flex-end; justify-content:flex-end; flex:1 1 auto;">
+              <button id="start-recording-btn" class="btn btn-primary" style="min-width:180px;">Start Recording</button>
+            </div>
+          </div>
+        </div>
+
+      </div>
+    </div>
+
+    <div class="panel" id="timer-panel" style="display:none">
+      <div class="panel-header">Recording Timer</div>
+      <div class="panel-content">
+        <div class="timer">
+          <div class="phase" id="timer-phase">GET READY</div>
+          <div class="count" id="timer-countdown">00:00</div>
+          <!-- Upcoming activity shown during pre-start countdown -->
+          <div id="upnext-panel" style="display:none; margin-top: 8px;">
+            <div id="upnext-label" style="font-weight:700; opacity:0.95;">Up next:</div>
+            <div id="upnext-name"
+              style="font-size:28px; font-weight:800; line-height:1.15; margin-top:2px; color:#60a5fa;"></div>
+            <div id="upnext-details" style="opacity:0.85; margin-top:4px;"></div>
+          </div>
+          <div id="timer-activities"></div>
+          <!-- Next activity shown during recording phase -->
+          <div id="next-activity-panel" style="display:none; margin-top: 10px;">
+            <hr style="border:none; border-top:2px solid rgba(255,255,255,0.18); margin:24px 0 20px;" />
+            <div id="next-label" style="font-weight:700; opacity:0.95;">Next:</div>
+            <div id="next-activity-name"
+              style="font-size:36px; font-weight:900; line-height:1.2; margin-top:4px; color:#60a5fa;">
+            </div>
+          </div>
+          <div id="timer-status" class="success"></div>
+          <div id="timer-ps-warning" style="display:none; margin-top:12px; padding:10px 16px; border-radius:8px; background:rgba(231,76,60,0.18); border:1px solid rgba(231,76,60,0.6); color:#ffaaaa; font-size:15px; font-weight:700;"></div>
+          <div id="timer-person-label" style="margin-top:16px; font-size:18px; opacity:0.7; font-weight:600; letter-spacing:0.5px;"></div>
+        </div>
+
+      </div>
+    </div>
+  </div>
+
+  <!-- Session folder conflict confirmation modal -->
+  <div id="session-conflict-overlay">
+    <div id="session-conflict-modal">
+      <h2>Folder Already Exists</h2>
+      <p id="session-conflict-msg"></p>
+      <div class="modal-actions">
+        <button class="btn btn-warn" id="session-conflict-overwrite-btn">Overwrite</button>
+        <button class="btn btn-secondary" id="session-conflict-cancel-btn">Cancel</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const $ = (id) => document.getElementById(id);
+    let currentRecordingId = null;
+    let timerInterval = null;
+    let _recordingErrors = [];  // accumulated ERROR-level lines for current recording
+    let showActivities = false;
+    let pollTimeoutId = null;
+    // Person name bindings: { label (int) -> {name, display_name} }
+    let personsByLabel = {};
+    // Timer anchoring: target start epoch (seconds) and recording duration (seconds)
+    let targetStartEpochSec = null;
+    let recordingDurationSec = null;
+    // Server clock skew in seconds (server_now - client_now_at_response)
+    let serverClockSkewSec = 0;
+    // Optional static UI offset (seconds). Positive shifts UI forward in time
+    // to compensate for systematic latency.
+    let uiTimerOffsetSec = 0;
+    // Only enter recording phase after we've anchored to the server's start response
+    let timerAnchoredToServer = false;
+    // No static lead/offset: show countdown and switch to recording exactly at server start time
+    const COUNTDOWN_LEAD_S = 0.0;
+
+    // --- Simple localStorage cache for profiles ---
+    const LS_KEYS = {
+      profilesByIp: 'phasespaceProfilesByIp', // { [ip]: { profiles: string[], default_profile: string|null, savedAt: number } }
+      lastServerIp: 'phasespaceLastServerIp',
+      lastProfileByIp: 'phasespaceLastProfileByIp', // { [ip]: string }
+      activitiesSelectedRecordingId: 'activitiesSelectedRecordingId'
+    };
+
+    function loadJSON(key, fallback) {
+      try { const v = localStorage.getItem(key); return v ? JSON.parse(v) : (fallback ?? null); } catch { return (fallback ?? null); }
+    }
+    function saveJSON(key, value) {
+      try { localStorage.setItem(key, JSON.stringify(value)); } catch { }
+    }
+
+    function populateProfilesSelect(profiles, defaultProfile, preferredProfile) {
+      const sel = $('profile-select');
+      sel.innerHTML = '';
+      if (!profiles || profiles.length === 0) {
+        sel.innerHTML = '<option value="">Click "Fetch profiles"</option>';
+        return;
+      }
+      for (const p of profiles) {
+        const opt = document.createElement('option');
+        opt.value = p; opt.textContent = p; sel.appendChild(opt);
+      }
+      const choice = (preferredProfile && profiles.includes(preferredProfile))
+        ? preferredProfile
+        : (defaultProfile && profiles.includes(defaultProfile) ? defaultProfile : profiles[0]);
+      sel.value = choice;
+    }
+
+    function saveFetchedProfiles(serverIp, data) {
+      const store = loadJSON(LS_KEYS.profilesByIp, {}) || {};
+      store[serverIp] = {
+        profiles: data.profiles || [],
+        default_profile: data.default_profile || null,
+        savedAt: Date.now()
+      };
+      saveJSON(LS_KEYS.profilesByIp, store);
+      // Remember last server IP
+      localStorage.setItem(LS_KEYS.lastServerIp, serverIp);
+    }
+
+    function loadCachedProfilesForIp(serverIp) {
+      const byIp = loadJSON(LS_KEYS.profilesByIp, {}) || {};
+      const lastProfileByIp = loadJSON(LS_KEYS.lastProfileByIp, {}) || {};
+      const cached = byIp[serverIp];
+      if (cached && Array.isArray(cached.profiles) && cached.profiles.length > 0) {
+        populateProfilesSelect(cached.profiles, cached.default_profile, lastProfileByIp[serverIp]);
+        return true;
+      }
+      // No cache for this IP
+      $('profile-select').innerHTML = '<option value="">Click "Fetch profiles"</option>';
+      return false;
+    }
+
+    // Activity schedule loaded from CSV
+    // allActivitiesRows: raw rows (possibly multiple recording_id); activitySchedule: filtered by selection
+    let allActivitiesRows = [];
+    let activitySchedule = [];
+    let activityScheduleTotal = 0;
+    let selectedRecordingId = null;
+    let availableRecordingIds = [];
+    let lastActivitiesMtime = null;
+    let activitiesPollingInterval = null;
+
+    async function loadPersonNames() {
+      try {
+        const res = await fetch('/api/person-names');
+        const data = await res.json();
+        if (!data.ok) return;
+        personsByLabel = {};
+        for (const p of data.persons) {
+          personsByLabel[p.label] = { name: p.name, display_name: p.display_name };
+        }
+        updatePersonLabelDropdown();
+      } catch (e) {
+        console.warn('Failed to load person names:', e);
+      }
+    }
+
+    function updatePersonLabelDropdown() {
+      const sel = $('person-label-select');
+      if (!sel) return;
+      const currentVal = sel.value;
+      sel.innerHTML = '';
+      for (let i = 0; i < 10; i++) {
+        const opt = document.createElement('option');
+        opt.value = String(i);
+        const person = personsByLabel[i];
+        opt.textContent = person ? `Person ${i} (${person.display_name})` : `Person ${i}`;
+        sel.appendChild(opt);
+      }
+      sel.value = currentVal;
+    }
+
+    function getCurrentPersonName() {
+      const label = parseInt($('person-label-select').value);
+      return personsByLabel[label]?.name || null;
+    }
+
+    async function loadActivitiesCsv() {
+      const personName = getCurrentPersonName();
+      const url = personName ? `/api/activities?name=${encodeURIComponent(personName)}` : '/api/activities';
+      try {
+        const res = await fetch(url);
+        if (!res.ok) {
+          throw new Error('Failed to load activities');
+        }
+        const data = await res.json();
+        if (!data.ok) {
+          throw new Error(data.error || 'Activities not ok');
+        }
+        allActivitiesRows = data.rows || [];
+        lastActivitiesMtime = data.mtime || null;
+        availableRecordingIds = getUniqueRecordingIds(allActivitiesRows);
+        populateRecordingSelect(availableRecordingIds);
+        const lastSel = localStorage.getItem(LS_KEYS.activitiesSelectedRecordingId);
+        if (lastSel && availableRecordingIds.includes(lastSel)) {
+          selectedRecordingId = lastSel;
+        } else if (availableRecordingIds.length > 0) {
+          selectedRecordingId = availableRecordingIds[0];
+        } else {
+          selectedRecordingId = null;
+        }
+        const selEl = $('recording-select');
+        if (selEl) selEl.value = selectedRecordingId || '';
+        rebuildFilteredSchedule();
+        console.log(`Loaded activities schedule from ${data.source || 'settings/recording_activities.csv'}`);
+      } catch (e) {
+        allActivitiesRows = [];
+        activitySchedule = [];
+        activityScheduleTotal = 0;
+        console.warn('Activity schedule load failed:', e.message || e);
+      }
+    }
+
+    async function checkActivitiesUpdate() {
+      if (!showActivities) return;
+
+      try {
+        const personName = getCurrentPersonName();
+        const tsUrl = personName
+          ? `/api/activities/timestamp?name=${encodeURIComponent(personName)}`
+          : '/api/activities/timestamp';
+        const res = await fetch(tsUrl);
+        if (!res.ok) return;
+
+        const data = await res.json();
+        if (!data.ok) return;
+
+        // If mtime changed, reload activities
+        if (data.mtime && data.mtime !== lastActivitiesMtime) {
+          console.log('Recording activities CSV changed, reloading...');
+          await loadActivitiesCsv();
+          showSuccess('Activities schedule updated from file');
+        }
+      } catch (e) {
+        // Silently ignore polling errors
+      }
+    }
+
+    function startActivitiesPolling() {
+      if (activitiesPollingInterval) return;
+      // Poll every 2 seconds when activities view is shown
+      activitiesPollingInterval = setInterval(checkActivitiesUpdate, 2000);
+    }
+
+    function stopActivitiesPolling() {
+      if (activitiesPollingInterval) {
+        clearInterval(activitiesPollingInterval);
+        activitiesPollingInterval = null;
+      }
+    }
+
+    function getUniqueRecordingIds(rows) {
+      const ids = new Set();
+      for (const r of rows || []) {
+        if (r && r.recording_id !== undefined && r.recording_id !== null && r.recording_id !== '') {
+          ids.add(String(r.recording_id));
+        }
+      }
+      return Array.from(ids).sort((a, b) => {
+        const na = Number(a), nb = Number(b);
+        if (!isNaN(na) && !isNaN(nb)) return na - nb;
+        return a > b ? 1 : (a < b ? -1 : 0);
+      });
+    }
+
+    function populateRecordingSelect(ids) {
+      const sel = $('recording-select');
+      if (!sel) return;
+      sel.innerHTML = '';
+      if (!ids || ids.length === 0) {
+        const opt = document.createElement('option');
+        opt.value = '';
+        opt.textContent = 'No recordings found';
+        sel.appendChild(opt);
+        sel.disabled = true;
+        return;
+      }
+      sel.disabled = false;
+      for (const id of ids) {
+        const opt = document.createElement('option');
+        opt.value = id;
+        opt.textContent = id;
+        sel.appendChild(opt);
+      }
+    }
+
+    function rebuildFilteredSchedule() {
+      if (!selectedRecordingId) {
+        activitySchedule = [];
+        activityScheduleTotal = 0;
+        return;
+      }
+      activitySchedule = (allActivitiesRows || []).filter(r => String(r.recording_id) === String(selectedRecordingId));
+      activityScheduleTotal = 0;
+      for (const r of activitySchedule) {
+        activityScheduleTotal += (r.duration_seconds || 0);
+      }
+      // Auto-fill the duration input from the CSV total so the user doesn't have to set it manually
+      if (activityScheduleTotal > 0) {
+        const durInput = $('duration-input');
+        if (durInput) {
+          durInput.max = Math.max(parseInt(durInput.max) || 300, activityScheduleTotal + 60);
+          durInput.value = activityScheduleTotal;
+        }
+      }
+    }
+
+    function updateTimerActivitiesVisibility() {
+      const ta = $('timer-activities');
+      ta.textContent = '';
+      ta.style.display = 'none';
+      const up = $('upnext-panel');
+      if (up) up.style.display = 'none';
+      const nxt = $('next-activity-panel');
+      if (nxt) nxt.style.display = 'none';
+    }
+
+    let _successTimeoutId = null;
+    let _errorTimeoutId = null;
+
+    function showErrors(errs, persistent) {
+      const box = $('error-panel');
+      if (_errorTimeoutId) { clearTimeout(_errorTimeoutId); _errorTimeoutId = null; }
+      if (!errs || errs.length === 0) { box.style.display = 'none'; box.innerHTML = ''; return; }
+      const items = errs.map(e => `<li>${e}</li>`).join('');
+      box.innerHTML = `<ul style="margin:0; padding-left:18px;">${items}</ul>`;
+      box.style.display = 'block';
+      // Auto-dismiss after 10 seconds unless persistent
+      if (!persistent) {
+        _errorTimeoutId = setTimeout(() => { box.style.display = 'none'; box.innerHTML = ''; }, 10000);
+      }
+    }
+
+    function showSuccess(msg) {
+      const box = $('success-panel');
+      if (_successTimeoutId) { clearTimeout(_successTimeoutId); _successTimeoutId = null; }
+      if (!msg) { box.style.display = 'none'; box.textContent = ''; return; }
+      box.textContent = msg;
+      box.style.display = 'block';
+      // Auto-dismiss after 10 seconds
+      _successTimeoutId = setTimeout(() => { box.style.display = 'none'; box.textContent = ''; }, 10000);
+    }
+
+    // (web UI logging removed)
+
+    async function syncUsrpInternal() {
+      // Internal sync function that updates status indicator only
+      const indicator = $('usrp-sync-indicator');
+      const statusDiv = $('usrp-sync-status');
+      if (indicator && statusDiv) {
+        statusDiv.style.display = 'block';
+        indicator.textContent = 'Syncing USRP...';
+        indicator.style.color = '#ffcc00';
+        indicator.style.fontWeight = '700';
+      }
+      try {
+        const res = await fetch('/api/usrp-sync', { method: 'POST' });
+        if (!res.ok) {
+          const text = await res.text();
+          throw new Error(text || 'USRP sync failed');
+        }
+        const data = await res.json();
+        if (data && data.status === 'success') {
+          if (indicator && statusDiv) {
+            // Hide status after successful sync
+            statusDiv.style.display = 'none';
+          }
+          return true;
+        } else {
+          throw new Error((data && (data.error || data.message)) || 'USRP sync failed');
+        }
+      } catch (e) {
+        if (indicator && statusDiv) {
+          statusDiv.style.display = 'block';
+          indicator.textContent = 'USRP sync failed';
+          indicator.style.color = '#ff6b6b';
+          indicator.style.fontWeight = '700';
+        }
+        throw e;
+      }
+    }
+
+    async function syncUsrp() {
+      const btn = $('usrp-sync-btn');
+      btn.disabled = true; btn.textContent = 'Synchronizing...';
+      showErrors([]); showSuccess('');
+      try {
+        await syncUsrpInternal();
+        showSuccess('USRP synchronized.');
+      } catch (e) {
+        const msg = (e && e.message) ? e.message : String(e);
+        showErrors([`USRP sync error: ${msg}`]);
+      } finally {
+        btn.disabled = false; btn.textContent = 'Synchronize USRP';
+      }
+    }
+
+    async function fetchProfiles() {
+      const btn = $('fetch-profiles-btn');
+      const sel = $('profile-select');
+      showErrors([]);
+      btn.disabled = true; btn.textContent = 'Fetching...';
+      sel.innerHTML = '<option>Loading...</option>';
+      try {
+        const serverIp = $('server-ip-input').value.trim() || '192.168.10.230';
+        const res = await fetch(`/api/profiles?device=${encodeURIComponent(serverIp)}`);
+        const data = await res.json();
+        if (data.status === 'success' && data.profiles) {
+          // Save to cache and populate with preferred selection if available
+          saveFetchedProfiles(serverIp, data);
+          const lastProfileByIp = loadJSON(LS_KEYS.lastProfileByIp, {}) || {};
+          populateProfilesSelect(data.profiles, data.default_profile, lastProfileByIp[serverIp]);
+        } else {
+          sel.innerHTML = '<option>Error loading profiles</option>';
+          const errMsg = data.error ? `Fetch profiles failed: ${data.error}` : 'Fetch profiles failed';
+          showErrors([errMsg]);
+        }
+      } catch (e) {
+        sel.innerHTML = '<option>Error loading profiles</option>';
+        showErrors([`Fetch profiles failed: ${e.message || e}`]);
+      } finally {
+        btn.disabled = false; btn.textContent = 'Fetch profiles';
+      }
+    }
+
+    function showTimer() {
+      const panel = $('timer-panel');
+      panel.style.display = 'block';
+      $('timer-phase').textContent = 'GET READY';
+      $('timer-status').textContent = '';
+      updateTimerActivitiesVisibility();
+      // Activities now come from activitySchedule with variable durations
+      const countEl = $('timer-countdown');
+      countEl.classList.add('countdown');
+      countEl.classList.remove('recording');
+      // During countdown, keep UI minimal
+      if (typeof targetStartEpochSec !== 'number' || typeof recordingDurationSec !== 'number') {
+        // Not yet configured; do nothing
+        return;
+      }
+      clearInterval(timerInterval);
+      timerInterval = setInterval(() => {
+        // Adjust client time with measured server skew and optional UI offset
+        const nowEpoch = (Date.now() / 1000) + (serverClockSkewSec || 0) + (uiTimerOffsetSec || 0);
+        const startEpoch = targetStartEpochSec;
+        const endEpoch = startEpoch + recordingDurationSec;
+        if (nowEpoch < startEpoch) {
+          // Before we anchor to server, keep timer paused at 00:00 (no early countdown)
+          if (!timerAnchoredToServer) {
+            // Paused until we have an authoritative start time from the server
+            countEl.textContent = '0.0';
+          } else {
+            // Show seconds with one decimal, aligned exactly to server start time
+            const remainingExact = Math.max(0, startEpoch - nowEpoch);
+            countEl.textContent = remainingExact.toFixed(1);
+          }
+          countEl.classList.add('countdown');
+          countEl.classList.remove('recording');
+          // still countdown
+          // Hide activities during countdown
+          const ta = $('timer-activities');
+          ta.textContent = '';
+          ta.style.display = 'none';
+          // Show upcoming activity so user can prepare
+          const up = $('upnext-panel');
+          const upName = $('upnext-name');
+          const upDetails = $('upnext-details');
+          if (showActivities && activitySchedule.length > 0) {
+            up.style.display = 'block';
+            upName.textContent = activitySchedule[0].activity_name;
+            upDetails.textContent = `Get ready to perform: ${activitySchedule[0].activity_name}`;
+          } else {
+            up.style.display = 'none';
+            upName.textContent = '';
+            upDetails.textContent = '';
+          }
+          // Ensure next-activity panel hidden during countdown
+          const nxt = $('next-activity-panel');
+          if (nxt) nxt.style.display = 'none';
+        } else if (nowEpoch < endEpoch) {
+          // If we haven't anchored to the server yet, keep timer paused at start
+          if (!timerAnchoredToServer) {
+            $('timer-phase').textContent = '';
+            // Show 00:00 until anchor
+            countEl.textContent = '0.0';
+            countEl.classList.add('countdown');
+
+            // Hide activities during pre-anchor
+            const ta = $('timer-activities');
+            ta.textContent = '';
+            ta.style.display = 'none';
+            return;
+          }
+          $('timer-phase').textContent = '';
+          const remaining = Math.max(0, endEpoch - nowEpoch);
+          // During recording show seconds with one decimal
+          countEl.textContent = remaining.toFixed(1);
+          countEl.classList.remove('countdown');
+          // intentionally keep default color for recording phase
+          // Determine current activity index based on elapsed time
+          const ta = $('timer-activities');
+          // Determine current segment using cumulative boundaries
+          let currentSeg = null;
+          let nextSeg = null;
+          if (activitySchedule.length > 0 && typeof startEpoch === 'number') {
+            const recElapsed = Math.max(0, nowEpoch - startEpoch);
+            let cursor = 0;
+            for (let i = 0; i < activitySchedule.length; i++) {
+              const seg = activitySchedule[i];
+              const dur = seg.duration_seconds || 0;
+              const s0 = cursor;
+              const s1 = cursor + dur;
+              if (recElapsed >= s0 && recElapsed < s1) {
+                const remExact = Math.max(0, s1 - recElapsed);
+                currentSeg = { seg, time_left: Math.max(0, Math.ceil(remExact)), remaining_exact_sec: remExact };
+                if (i + 1 < activitySchedule.length) nextSeg = activitySchedule[i + 1];
+                break;
+              }
+              cursor = s1;
+            }
+          }
+          if (showActivities && currentSeg) {
+            const remainingExact = currentSeg.remaining_exact_sec != null ? currentSeg.remaining_exact_sec : currentSeg.time_left;
+            ta.textContent = `${currentSeg.seg.activity_name} (${remainingExact.toFixed(1)}s left)`;
+            ta.style.display = 'block';
+          } else {
+            ta.textContent = '';
+            ta.style.display = 'none';
+          }
+          const up = $('upnext-panel');
+          if (up) up.style.display = 'none';
+          const nxt = $('next-activity-panel');
+          const nxtName = $('next-activity-name');
+          if (showActivities && nextSeg) {
+            nxtName.textContent = `${nextSeg.activity_name} (${nextSeg.duration_seconds}s)`;
+            nxt.style.display = 'block';
+          } else {
+            if (nxt) nxt.style.display = 'none';
+            if (nxtName) nxtName.textContent = '';
+          }
+        } else {
+          $('timer-phase').textContent = 'PROCESSING';
+          countEl.textContent = '...';
+          countEl.classList.remove('countdown');
+          // Hide activities when recording ends
+          const ta = $('timer-activities');
+          ta.textContent = '';
+          ta.style.display = 'none';
+          const up = $('upnext-panel');
+          if (up) up.style.display = 'none';
+          const nxt = $('next-activity-panel');
+          if (nxt) nxt.style.display = 'none';
+          clearInterval(timerInterval);
+        }
+      }, 100);
+    }
+
+    async function startRecording(confirmOverwrite = false) {
+      const record_phasespace = $('chk-phasespace').checked;
+      const record_csi = $('chk-csi').checked;
+      const record_webcam = $('chk-webcam').checked;
+      const record_phone = $('chk-phone').checked;
+      const record_basler = $('chk-basler') ? $('chk-basler').checked : false;
+      const record_mmwave = $('chk-mmwave').checked;
+      const basler_cameras = [0, 1, 2, 3].filter(i => { const el = $(`chk-bc-${i}`); return !el || el.checked; });
+      const enable_led = $('chk-led').checked;
+      const save_parquet = $('chk-out-parquet').checked;
+      const save_c3d = $('chk-out-c3d').checked;
+      const save_csv = $('chk-out-csv').checked;
+      const person_label = parseInt($('person-label-select').value) || 0;
+      const led_port = ($('led-port-input').value || '').trim();
+      const led_strength = (function () {
+        const rng = $('led-strength-range');
+        const num = $('led-strength-input');
+        let v = null;
+        if (num && num.value !== '') {
+          v = parseInt(num.value, 10);
+        } else if (rng && rng.value !== '') {
+          v = parseInt(rng.value, 10);
+        }
+        if (!Number.isFinite(v)) v = 50;
+        return Math.max(0, Math.min(100, v));
+      })();
+      const keep_ps_stream = false; // always stop stream after recording; backend enforces 5s delay
+      // WiFi band selection; without the toggle the site channel is used (null)
+      const wifi_band = (SITE.hardware && SITE.hardware.band_toggle === false)
+        ? null
+        : (document.querySelector('input[name="wifi-band"]:checked')?.value || null);
+      // CSI receiver selection (receiver list comes from the site config)
+      const csi_receivers = SITE.receivers.filter(rx => $(`chk-rx-${rx}`) && $(`chk-rx-${rx}`).checked);
+      const profile = $('profile-select').value;
+      // A PhaseSpace profile is only required for the phasespace backend;
+      // the vicon backend just sends remote triggers.
+      if (record_phasespace && SITE.mocap_backend === 'phasespace' && !profile) {
+        alert('Select a profile first'); return;
+      }
+      const start_delay = parseInt($('start-delay-input').value) || 1;
+      const duration = parseInt($('duration-input').value) || 20;
+      const server_ip = $('server-ip-input').value.trim() || '192.168.10.230';
+      $('start-recording-btn').disabled = true;
+      $('start-recording-top-btn').style.display = 'none';
+      // Hide PS stream + keep-alive buttons during recording
+      ['ps-toggle-stream-top-btn', 'ps-stream-status-top', 'ps-keepalive-btn'].forEach(id => {
+        const el = $(id); if (el) el.style.display = 'none';
+      });
+      // Hide controls immediately so the timer panel has room
+      const _controlsContent = $('controls-panel') && $('controls-panel').querySelector('.panel-content');
+      if (_controlsContent) _controlsContent.style.display = 'none';
+      showSuccess('');
+      // Immediately show a visible status so the user knows we are processing the request
+      const panelEarly = $('timer-panel');
+      panelEarly.style.display = 'block';
+      document.body.classList.add('recording-mode');
+      // Cancel any pending keep-alive stop pulse so it won't interrupt the recording
+      if (typeof _keepAliveStopTimer !== 'undefined' && _keepAliveStopTimer) {
+        clearTimeout(_keepAliveStopTimer);
+        _keepAliveStopTimer = null;
+        console.log('[keep-alive] stop timer cancelled — recording started');
+      }
+      $('timer-phase').textContent = 'GET READY';
+      $('timer-countdown').textContent = '...';
+      $('timer-status').textContent = 'Starting recording...';
+      // Show who is recording at the bottom of the timer
+      (function () {
+        const lbl = parseInt($('person-label-select').value) || 0;
+        const info = personsByLabel[lbl];
+        const personText = info ? `Person ${lbl} (${info.display_name})` : `Person ${lbl}`;
+        $('timer-person-label').textContent = `Recording as: ${personText}`;
+      })();
+      // Provide immediate feedback while the request is being sent
+      const statusEl = $('timer-status');
+      // Defer countdown until after we know the exact server start_time; show paused UI meanwhile
+      try {
+        // Auto-sync USRP only when CSI recording is enabled
+        if (record_csi) {
+          statusEl.textContent = 'Synchronizing USRP...';
+          try {
+            await syncUsrpInternal();
+            statusEl.textContent = 'Starting recording...';
+          } catch (e) {
+            showErrors(['USRP sync failed. Recording aborted.']);
+            resetUI();
+            return;
+          }
+        } else {
+          statusEl.textContent = 'Starting recording...';
+        }
+        // Preflight checks
+        const preTSend = Date.now();
+        const pre = await fetch('/api/preflight', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ start_delay, duration, profile, server_ip, record_phasespace, record_csi, record_webcam, record_phone, record_basler, record_mmwave, basler_cameras, enable_led, led_port, led_strength, keep_ps_stream, save_parquet, save_c3d, save_csv, wifi_band, csi_receivers })
+        });
+        const preData = await pre.json();
+        if (!pre.ok || !preData.ok) {
+          const errs = preData && preData.errors ? preData.errors : ['Preflight failed'];
+          showErrors(errs);
+          // If recorder is busy, stop the timer and wait until unblocked
+          if (preData && preData.blocking_id) {
+            if (timerInterval) { clearInterval(timerInterval); timerInterval = null; }
+            $('timer-panel').style.display = 'none';
+            waitUntilUnblocked(preData.blocking_id);
+            return;
+          }
+          resetUI();
+          return;
+        }
+        // Calibrate skew early using preflight server time (prefer microseconds)
+        if (typeof preData.server_now_us === 'number') {
+          const preTRecv = Date.now();
+          const preMidSec = (preTSend + preTRecv) / 2000; // ms->sec midpoint
+          serverClockSkewSec = (preData.server_now_us / 1_000_000) - preMidSec;
+        } else if (typeof preData.server_now === 'number') {
+          const preTRecv = Date.now();
+          const preMidSec = (preTSend + preTRecv) / 2000; // ms->sec midpoint
+          serverClockSkewSec = preData.server_now - preMidSec;
+        }
+        showErrors([]);
+        _recordingErrors = [];
+        // Show timer panel in paused state (GET READY, 00:00) until start response arrives
+        const panel = $('timer-panel');
+        panel.style.display = 'block';
+        $('timer-phase').textContent = 'GET READY';
+        $('timer-countdown').textContent = '0.0';
+        if (timerInterval) { clearInterval(timerInterval); timerInterval = null; }
+
+        const tSend = Date.now();
+        const res = await fetch('/api/start-recording', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ start_delay, duration, profile, server_ip, record_phasespace, record_csi, record_webcam, record_phone, record_basler, record_mmwave, basler_cameras, enable_led, led_port, led_strength, keep_ps_stream, save_parquet, save_c3d, save_csv, person_label, wifi_band, csi_receivers, activities_recording_id: showActivities ? (selectedRecordingId || null) : null, activities_person_name: showActivities ? (getCurrentPersonName() || null) : null, confirm_overwrite: confirmOverwrite })
+        });
+        if (res.status === 409) {
+          const data = await res.json();
+          if (data.session_conflict) {
+            // Restore UI to initial state before showing the confirmation dialog
+            resetUI();
+            $('session-conflict-msg').textContent =
+              `The folder "${data.session_dir}" already exists and is not empty. ` +
+              `Existing files may be overwritten. Do you want to continue?`;
+            $('session-conflict-overlay').classList.add('visible');
+            return;
+          }
+          const blockingId = data.blocking_id;
+          const blockingStatus = (data.blocking_status || '').toUpperCase();
+          showErrors([`Recorder is busy (${blockingStatus || 'in progress'}). Waiting for cleanup...`]);
+          // Stop the timer UI and wait for cleanup
+          if (timerInterval) { clearInterval(timerInterval); timerInterval = null; }
+          $('timer-panel').style.display = 'none';
+          waitUntilUnblocked(blockingId);
+          // Reset any partially shown UI for a fresh start after unblocked
+          return;
+        }
+        const data = await res.json();
+        if (!res.ok || !data.success) throw new Error(data.error || 'Failed to start');
+
+        // Show notification if PhaseSpace stream was auto-started
+        if (data.stream_auto_started) {
+          const delayAdded = data.start_delay - start_delay;
+          showSuccess(`PhaseSpace stream auto-started. Added ${delayAdded}s to countdown for initialization.`);
+        }
+
+        // Adjust timer to the exact server start epoch to ensure perfect alignment
+        // Prefer microsecond precision if available
+        if (typeof data.start_time_us === 'number') {
+          targetStartEpochSec = data.start_time_us / 1_000_000;
+        } else if (typeof data.start_time === 'number') {
+          targetStartEpochSec = data.start_time;
+        } else if (data.start_time) {
+          const parsed = parseInt(data.start_time, 10);
+          if (!Number.isNaN(parsed)) targetStartEpochSec = parsed;
+        }
+        // Ensure duration is set for the timer loop
+        recordingDurationSec = duration;
+        // Static UI offset from server settings, if provided
+        if (typeof data.timer_ui_offset_s === 'number' && Number.isFinite(data.timer_ui_offset_s)) {
+          uiTimerOffsetSec = data.timer_ui_offset_s;
+        } else {
+          uiTimerOffsetSec = 0;
+        }
+        // Record server clock skew to correct client time base using midpoint method to reduce RTT bias
+        if (typeof data.server_now_us === 'number') {
+          const tRecv = Date.now();
+          const midClientSec = (tSend + tRecv) / 2000; // ms -> sec and midpoint
+          serverClockSkewSec = (data.server_now_us / 1_000_000) - midClientSec;
+        } else if (typeof data.server_now === 'number') {
+          const tRecv = Date.now();
+          const midClientSec = (tSend + tRecv) / 2000; // ms -> sec and midpoint
+          serverClockSkewSec = data.server_now - midClientSec;
+        }
+        // We have the authoritative server timing now; allow entering countdown/recording phase
+        timerAnchoredToServer = true;
+        // Start the timer loop now that we have start_time
+        showTimer();
+        // Clear the starting message once we transition into timer handling
+        statusEl.textContent = '';
+        currentRecordingId = data.recording_id;
+        // Start marker health polling if phasespace is being recorded
+        if (record_phasespace) startPsMarkerPoll();
+        pollStatus();
+      } catch (e) {
+        showErrors([`Start failed: ${e.message || e}`]);
+        resetUI();
+      }
+    }
+
+    // Cancel functionality removed
+
+    function resetUI() {
+      $('start-recording-btn').disabled = false;
+      $('start-recording-top-btn').style.display = '';
+      $('timer-panel').style.display = 'none';
+      document.body.classList.remove('recording-mode');
+      // Always show controls content again after recording ends
+      const controlsContent = $('controls-panel') && $('controls-panel').querySelector('.panel-content');
+      if (controlsContent) controlsContent.style.display = 'block';
+      // Restore PS stream + keep-alive button visibility
+      updateStreamButtonVisibility();
+      $('timer-status').textContent = '';
+      $('timer-person-label').textContent = '';
+      $('timer-activities').textContent = '';
+      $('timer-activities').style.display = 'none';
+      const up = $('upnext-panel');
+      if (up) up.style.display = 'none';
+      const nxt = $('next-activity-panel');
+      if (nxt) nxt.style.display = 'none';
+      const psWarn = $('timer-ps-warning');
+      if (psWarn) { psWarn.style.display = 'none'; psWarn.textContent = ''; }
+      clearInterval(timerInterval);
+      stopPsMarkerPoll();
+      _keepAliveCooldownUntil = Date.now() + 60_000;
+      if (pollTimeoutId) { clearTimeout(pollTimeoutId); pollTimeoutId = null; }
+    }
+
+    async function pollStatus() {
+      if (!currentRecordingId) return;
+      try {
+        const res = await fetch(`/api/recording-status/${currentRecordingId}`);
+        if (res.status === 404) {
+          // Treat missing status as graceful end (e.g., backend cleaned up quickly)
+          currentRecordingId = null;
+          if (pollTimeoutId) { clearTimeout(pollTimeoutId); pollTimeoutId = null; }
+          resetUI();
+          showErrors([]);
+          showSuccess('Recording finished.');
+          return;
+        }
+        if (!res.ok) throw new Error('status');
+        const status = await res.json();
+
+        // Accumulate any new error-level log lines from this poll
+        if (Array.isArray(status.errors)) {
+          for (const e of status.errors) {
+            if (!_recordingErrors.includes(e)) _recordingErrors.push(e);
+          }
+        }
+
+        if (status.status === 'starting' || status.status === 'running') {
+          if (pollTimeoutId) { clearTimeout(pollTimeoutId); }
+          pollTimeoutId = setTimeout(pollStatus, 1000);
+        } else if (status.status === 'cancelling') {
+          $('timer-phase').textContent = 'CANCELLING';
+          $('timer-countdown').textContent = '...';
+          $('start-recording-btn').disabled = true;
+          if (pollTimeoutId) { clearTimeout(pollTimeoutId); }
+          pollTimeoutId = setTimeout(pollStatus, 1000);
+        } else if (status.status === 'processing') {
+          $('timer-phase').textContent = 'PROCESSING';
+          $('timer-countdown').textContent = '...';
+          if (pollTimeoutId) { clearTimeout(pollTimeoutId); }
+          pollTimeoutId = setTimeout(pollStatus, 1000);
+        } else if (status.status === 'completed') {
+          const savedPath = status.output_dir || '';
+          currentRecordingId = null;
+          if (pollTimeoutId) { clearTimeout(pollTimeoutId); pollTimeoutId = null; }
+          // Return UI to initial state then show saved location persistently
+          resetUI();
+          showErrors([]);
+          // Prefer explicit integrity result if provided
+          const integOk = (status.integrity_ok === true);
+          const integBad = (status.integrity_ok === false);
+          const integMsg = status.integrity_summary || '';
+          const tsIntegOk = (status.timestamp_integrity_ok === true);
+          const tsIntegBad = (status.timestamp_integrity_ok === false);
+          if (integBad) {
+            const summaryItems = [integMsg || 'Integrity: recording FAILED'].filter(Boolean);
+            const detailItems = _recordingErrors.filter(l => !summaryItems.some(s => l.includes(s.replace('ERROR: ', ''))));
+            showErrors([...summaryItems, ...detailItems], true);
+          } else if (integOk) {
+            const base = savedPath ? `Saved to: ${savedPath}` : 'Processing completed.';
+            const okMsg = [integMsg, base].filter(Boolean).join('. ');
+            showSuccess(okMsg);
+          } else if (tsIntegBad) {
+            showErrors(['Timestamp integrity FAILED']);
+          } else if (tsIntegOk) {
+            const base = savedPath ? `Saved to: ${savedPath}` : 'Processing completed.';
+            showSuccess(base);
+          } else {
+            // No explicit integrity info; keep prior behavior
+            if (savedPath) {
+              showSuccess(`Saved to: ${savedPath}`);
+            } else {
+              showSuccess('Processing completed.');
+            }
+          }
+          // Keep last logs visible
+        } else if (status.status === 'error') {
+          const errMsg = status.error || 'unknown';
+          const allErrs = _recordingErrors.length
+            ? _recordingErrors
+            : [`Recording failed: ${errMsg}`];
+          showErrors(allErrs, true);
+          currentRecordingId = null;
+          resetUI();
+        } else {
+          // cancelled or stopped
+          currentRecordingId = null;
+          resetUI();
+        }
+      } catch {
+        // Network or transient error: back off and retry once, but don't show a false error at the end
+        if (pollTimeoutId) { clearTimeout(pollTimeoutId); }
+        pollTimeoutId = setTimeout(pollStatus, 1200);
+      }
+    }
+
+    async function waitUntilUnblocked(blockingId) {
+      if (!blockingId) {
+        // No specific blocking id known; just re-enable start after short delay
+        setTimeout(() => { $('start-recording-btn').disabled = false; }, 1500);
+        return;
+      }
+      try {
+        const res = await fetch(`/api/recording-status/${blockingId}`);
+        if (res.status === 404) {
+          showErrors([]);
+          $('start-recording-btn').disabled = false;
+          return;
+        }
+        const data = await res.json();
+        const st = (data.status || '').toLowerCase();
+        if (['starting', 'running', 'processing', 'cancelling'].includes(st)) {
+          setTimeout(() => waitUntilUnblocked(blockingId), 1000);
+        } else {
+          showErrors([]);
+          $('start-recording-btn').disabled = false;
+        }
+      } catch {
+        // If status cannot be fetched, try again shortly
+        setTimeout(() => waitUntilUnblocked(blockingId), 1000);
+      }
+    }
+
+    $('fetch-profiles-btn').addEventListener('click', fetchProfiles);
+    // LED UI behaviors
+    $('chk-led').addEventListener('change', () => {
+      const adv = $('led-advanced');
+      const espSec = $('esp-section');
+      const inlineStrength = $('led-strength-inline');
+      if ($('chk-led').checked) {
+        if (espSec) espSec.style.display = 'block';
+        if (adv) adv.style.display = 'block';
+        refreshLedPorts();
+        if (inlineStrength) inlineStrength.style.display = 'flex';
+      } else {
+        if (espSec) espSec.style.display = 'none';
+        if (adv) adv.style.display = 'none';
+        if (inlineStrength) inlineStrength.style.display = 'none';
+      }
+    });
+    (function bindLedStrength() {
+      const rng = $('led-strength-range');
+      const num = $('led-strength-input');
+      const syncFromRange = () => {
+        if (!rng || !num) return;
+        num.value = rng.value;
+        scheduleBrightnessApply();
+      };
+      const syncFromNumber = () => {
+        if (!num || !rng) return;
+        let v = parseInt(num.value);
+        if (!Number.isFinite(v)) v = 50;
+        v = Math.max(0, Math.min(100, v));
+        num.value = String(v);
+        rng.value = String(v);
+        scheduleBrightnessApply();
+      };
+      if (rng) rng.addEventListener('input', syncFromRange);
+      if (num) num.addEventListener('input', syncFromNumber);
+    })();
+    $('led-refresh-btn').addEventListener('click', refreshLedPorts);
+
+    async function refreshLedPorts() {
+      const inp = $('led-port-input');
+      const dl = $('led-port-datalist');
+      if (!inp || !dl) return;
+      try {
+        const res = await fetch('/api/led/ports');
+        const j = await res.json();
+        dl.innerHTML = '';
+        if (res.ok && j.ok && Array.isArray(j.ports) && j.ports.length) {
+          for (const p of j.ports) {
+            const opt = document.createElement('option'); opt.value = p; dl.appendChild(opt);
+          }
+          // Auto-fill only if user hasn't typed something custom
+          if (!inp.value || inp.value === '/dev/ttyACM0') inp.value = j.ports[0];
+        }
+      } catch (e) {
+        // Detection failed — user can still type the port manually
+      }
+    }
+    // Initialize LED UI if enabled on load
+    (function initLedUi() {
+      const adv = $('led-advanced');
+      const espSec = $('esp-section');
+      const inlineStrength = $('led-strength-inline');
+      if ($('chk-led').checked) {
+        if (espSec) espSec.style.display = 'block';
+        if (adv) adv.style.display = 'block';
+        if (inlineStrength) inlineStrength.style.display = 'flex';
+        refreshLedPorts();
+      } else {
+        if (espSec) espSec.style.display = 'none';
+        if (adv) adv.style.display = 'none';
+        if (inlineStrength) inlineStrength.style.display = 'none';
+      }
+      // Ensure LED strength percent text matches initial slider value
+      const rng = $('led-strength-range'); const num = $('led-strength-input');
+      if (rng && num) { num.value = rng.value; }
+    })();
+    // --- PhaseSpace LED brightness apply logic ---
+    let _brightnessApplyTimer = null;
+    let _lastBrightnessValue = null;
+    async function applyPhasespaceBrightness(value) {
+      const device = $('server-ip-input').value.trim() || '192.168.10.230';
+      try {
+        const res = await fetch('/api/phasespace/led-power', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ device, value })
+        });
+        const j = await res.json();
+        if (res.ok && j.ok) {
+          // Provide lightweight UI feedback (non-intrusive)
+          showSuccess(`Brightness ${Math.round(value)}% applied`);
+        } else {
+          // Only show error if user explicitly changed value; avoid spam
+          const err = (j && j.error) || '';
+          showErrors([`Brightness apply failed (${Math.round(value)}%)${err ? ` - ${err}` : ''}`]);
+        }
+      } catch (e) {
+        showErrors([`Brightness apply error: ${(e && e.message) || e}`]);
+      }
+    }
+    function scheduleBrightnessApply() {
+      const rng = $('led-strength-range');
+      if (!rng) return;
+      const raw = parseInt(rng.value, 10);
+      if (!Number.isFinite(raw)) return;
+      // Debounce rapid slider movements: apply 250ms after last input
+      if (_brightnessApplyTimer) { clearTimeout(_brightnessApplyTimer); }
+      _brightnessApplyTimer = setTimeout(() => {
+        _brightnessApplyTimer = null;
+        if (_lastBrightnessValue === raw) return; // Skip if unchanged
+        _lastBrightnessValue = raw;
+        applyPhasespaceBrightness(raw);
+      }, 250);
+    }
+    $('start-recording-btn').addEventListener('click', () => startRecording(false));
+    // Session conflict modal button handlers
+    $('session-conflict-overwrite-btn').addEventListener('click', () => {
+      $('session-conflict-overlay').classList.remove('visible');
+      startRecording(true);
+    });
+    $('session-conflict-cancel-btn').addEventListener('click', () => {
+      $('session-conflict-overlay').classList.remove('visible');
+    });
+    // Phasespace checkbox: show/hide dependent sections
+    function applyPhasespaceVisibility() {
+      const checked = $('chk-phasespace').checked;
+      // PhaseSpace-only controls stay hidden when the site's mocap backend
+      // is vicon (remote trigger) or none.
+      const psBackend = SITE.mocap_backend === 'phasespace';
+      const psSection = $('phasespace-section');
+      const foSection = $('file-outputs-section');
+      if (psSection) psSection.style.display = (checked && psBackend) ? 'block' : 'none';
+      if (foSection) foSection.style.display = (checked && psBackend) ? 'block' : 'none';
+      updateStreamButtonVisibility();
+    }
+    $('chk-phasespace').addEventListener('change', () => { applyPhasespaceVisibility(); updateDeviceStatusBarVisibility(); });
+    // Basler checkbox: persist + restore + show/hide
+    const _BASLER_LS_KEYS = [
+      'chk-basler', 'chk-bc-0', 'chk-bc-1', 'chk-bc-2', 'chk-bc-3'
+    ];
+    function saveBaslerState() {
+      _BASLER_LS_KEYS.forEach(id => {
+        const el = $(id); if (el) localStorage.setItem('basler:' + id, el.checked);
+      });
+    }
+    function restoreBaslerState() {
+      _BASLER_LS_KEYS.forEach(id => {
+        const el = $(id); if (!el) return;
+        const saved = localStorage.getItem('basler:' + id);
+        if (saved !== null) el.checked = (saved === 'true');
+      });
+    }
+    function applyBaslerVisibility(autoConnect = false) {
+      const checked = $('chk-basler') && $('chk-basler').checked;
+      const sec = $('basler-section');
+      if (sec) sec.style.display = checked ? 'block' : 'none';
+      updateStreamButtonVisibility();
+      if (checked && autoConnect) baslerEnsureConnected();
+      if (checked) _startBaslerSensorPolling(); else _stopBaslerSensorPolling();
+    }
+    let _baslerSensorInterval = null;
+    let _baslerPtpStatus = {};     // e.g. {0: {enabled,status,locked,offset_ns}}
+    let _baslerPtpInterval = null;
+    restoreBaslerState();
+    // No auto-connect yet: applyHardwareConfig() connects once the site
+    // config confirms the cameras exist at this site.
+    applyBaslerVisibility(false);
+    if ($('chk-basler')) {
+      $('chk-basler').addEventListener('change', () => { applyBaslerVisibility(true); saveBaslerState(); updateDeviceStatusBarVisibility(); });
+    }
+    _BASLER_LS_KEYS.slice(1).forEach(id => {
+      const el = $(id); if (el) el.addEventListener('change', saveBaslerState);
+    });
+    // Camera checkboxes: standby on uncheck, wake on check
+    [0, 1, 2, 3].forEach(i => {
+      const chk = $('chk-bc-' + i);
+      if (chk) chk.addEventListener('change', () => {
+        baslerSetSensorState(i, chk.checked ? 'on' : 'standby');
+      });
+    });
+    // PTP is always active — start polling as soon as Basler section is visible
+
+    // ── Basler auto-connect ───────────────────────────────────────────────
+    // Ensure cameras are connected when checkbox is enabled.
+    async function baslerEnsureConnected() {
+      try {
+        const res = await fetch('/api/basler/status');
+        if (!res.ok) return;
+        const d = await res.json();
+        const state = (d.state || 'disconnected').toLowerCase();
+        if (state !== 'disconnected') {
+          await pollDeviceStatus(); baslerSensorStatePoll(); _startBaslerPtpPolling();
+          return;
+        }
+        await fetch('/api/basler/connect', { method: 'POST' });
+        await pollDeviceStatus();
+        baslerSensorStatePoll();
+        _startBaslerPtpPolling();
+      } catch (_) { }
+    }
+
+    // ── Basler sensor state polling ─────────────────────────────────────────
+
+    let _baslerSensorStates = {};  // e.g. {0: 'On', 1: 'Standby'}
+    // (_baslerPtpStatus and _baslerPtpInterval declared earlier to avoid TDZ)
+
+    async function baslerSensorStatePoll() {
+      try {
+        const res = await fetch('/api/basler/sensor-states');
+        if (!res.ok) return;
+        const d = await res.json();
+        if (!d.ok) return;
+        const states = d.sensor_states || {};
+        for (const [k, raw] of Object.entries(states)) {
+          const i = Number(k);
+          _baslerSensorStates[i] = raw ? raw.replace('BslSensor', '') : null;
+          _baslerConnected[i] = true;
+        }
+        _updateBaslerDots();
+      } catch (_) { }
+    }
+
+    async function baslerSetSensorState(camIdx, state) {
+      try {
+        const res = await fetch('/api/basler/sensor-state', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ cam_idx: camIdx, state })
+        });
+        const d = await res.json();
+        if (!d.ok) { console.warn('sensor-state error:', d.error); }
+        setTimeout(baslerSensorStatePoll, 600);  // refresh state display
+      } catch (_) { }
+    }
+
+
+    // Sensor state polling: runs when Basler section is visible; also updates dstat bar
+    function _startBaslerSensorPolling() {
+      if (_baslerSensorInterval) return;
+      baslerSensorStatePoll();
+      _baslerSensorInterval = setInterval(baslerSensorStatePoll, 15000);
+      _startBaslerPtpPolling();  // PTP is always active
+    }
+    function _stopBaslerSensorPolling() {
+      if (_baslerSensorInterval) { clearInterval(_baslerSensorInterval); _baslerSensorInterval = null; }
+      _stopBaslerPtpPolling();
+    }
+
+    // ── PTP clock synchronisation ─────────────────────────────────────────
+
+    async function baslerPtpPoll() {
+      try {
+        const res = await fetch('/api/basler/ptp-status');
+        if (!res.ok) return;
+        const d = await res.json();
+        if (!d.ok) return;
+        for (const [k, v] of Object.entries(d.ptp || {})) {
+          _baslerPtpStatus[Number(k)] = v;
+        }
+        _renderPtpStatus();
+      } catch (_) { }
+    }
+
+    function _renderPtpStatus() {
+      const row = $('ptp-status-row');
+      if (!row) return;
+      row.innerHTML = '';
+      for (let i = 0; i < 4; i++) {
+        const st = _baslerPtpStatus[i];
+        if (!st) continue;
+        let bg, label;
+        if (!st.enabled) {
+          bg = '#555'; label = 'off';
+        } else if (st.locked) {
+          bg = '#4caf50'; label = st.status === 'Master' ? 'master' : 'locked';
+        } else if (st.status && st.status !== 'Unknown' && st.status !== 'error') {
+          bg = '#f5a623'; label = (st.status || 'syncing').toLowerCase();
+        } else {
+          bg = '#e74c3c'; label = st.status === 'error' ? 'err' : 'init';
+        }
+        const off = st.offset_ns != null ? ' ' + (st.offset_ns / 1000).toFixed(0) + '\u00b5s' : '';
+        const badge = document.createElement('span');
+        badge.style.cssText = `background:${bg};color:#fff;border-radius:4px;padding:2px 6px;font-size:11px;`;
+        badge.title = `cam${i}: ${st.status || '?'}, offset ${st.offset_ns != null ? st.offset_ns + ' ns' : 'n/a'}`;
+        badge.textContent = `cam${i} ${label}${off}`;
+        row.appendChild(badge);
+      }
+    }
+
+    async function baslerPtpSetEnabled(enabled) {
+      try {
+        const res = await fetch('/api/basler/ptp', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ enabled })
+        });
+        const d = await res.json();
+        if (!d.ok) console.warn('ptp set error:', d.error);
+        if (enabled) {
+          _startBaslerPtpPolling();
+        } else {
+          _stopBaslerPtpPolling();
+          _renderPtpStatus();
+        }
+      } catch (_) { }
+    }
+
+    function _startBaslerPtpPolling() {
+      if (_baslerPtpInterval) return;
+      baslerPtpPoll();
+      _baslerPtpInterval = setInterval(baslerPtpPoll, 5000);
+    }
+    function _stopBaslerPtpPolling() {
+      if (_baslerPtpInterval) { clearInterval(_baslerPtpInterval); _baslerPtpInterval = null; }
+    }
+
+    // ── Stream button: shared visibility + label ──────────────────────────
+    function updateStreamButtonLabel() {
+      const btnTop = $('ps-toggle-stream-top-btn');
+      if (!btnTop) return;
+      const psOn = ($('ps-stream-indicator-top') || {}).textContent === 'on';
+      btnTop.textContent = (psOn ? 'Stop' : 'Start') + ' PS Stream';
+    }
+
+    function updateStreamButtonVisibility() {
+      const psChecked = $('chk-phasespace') && $('chk-phasespace').checked;
+      // PS-only; Basler auto-connects separately. No stream with vicon backend.
+      const show = psChecked && SITE.mocap_backend === 'phasespace';
+      const btnTop = $('ps-toggle-stream-top-btn');
+      const statusTop = $('ps-stream-status-top');
+      if (btnTop) btnTop.style.display = show ? 'inline-block' : 'none';
+      if (statusTop) statusTop.style.display = show ? 'flex' : 'none';
+      const kaBtn = $('ps-keepalive-btn');
+      if (kaBtn) kaBtn.style.display = show ? 'inline-block' : 'none';
+      updateStreamButtonLabel();
+    }
+
+    // PS-only stream toggle
+    async function streamToggle() {
+      const btnTop = $('ps-toggle-stream-top-btn');
+      if (btnTop) btnTop.disabled = true;
+      const psOn = ($('ps-stream-indicator-top') || {}).textContent === 'on';
+      try {
+        if (!psOn) {
+          const device = $('server-ip-input').value.trim() || '192.168.10.230';
+          const profile = $('profile-select').value || '';
+          const res = await fetch('/api/phasespace/stream/start', {
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ device, profile })
+          });
+          const j = await res.json();
+          if (!res.ok || !j.ok) throw new Error(j.error || 'PS start failed');
+        } else {
+          const res = await fetch('/api/phasespace/stream/stop', { method: 'POST' });
+          const j = await res.json();
+          if (!res.ok || !j.ok) throw new Error(j.error || 'PS stop failed');
+        }
+        await psUpdateStatus();
+      } catch (e) {
+        showErrors([`PS stream toggle failed: ${e.message || e}`]);
+      } finally {
+        if (btnTop) btnTop.disabled = false;
+        updateStreamButtonLabel();
+      }
+    }
+
+    // ── Site config (settings/recorder_config.yaml) ──────────────────────
+    // Defaults match the TU Delft layout; /api/site-config overrides them.
+    let SITE = {
+      site: 'tudelft',
+      mocap_backend: 'phasespace',
+      receivers: ['asus1', 'asus2', 'asus3'],
+      band: '2.4ghz',
+      hardware: { basler: true, webcam: true, phone: true, esp_led: true, band_toggle: true },
+    };
+
+    function _mocapLabels() {
+      if (SITE.mocap_backend === 'vicon') {
+        return { chk: 'VICON motion capture (remote trigger)', dot: 'VICON' };
+      }
+      if (SITE.mocap_backend === 'none') {
+        return { chk: 'Motion capture (disabled by site config)', dot: 'MoCap' };
+      }
+      return { chk: 'PhaseSpace motion capture', dot: 'PhaseSpace' };
+    }
+
+    function _dotChip(id, text) {
+      const outer = document.createElement('span');
+      outer.style.cssText = 'display:flex;align-items:center;gap:5px;';
+      const dot = document.createElement('span');
+      dot.id = id;
+      dot.style.cssText = 'display:inline-block;width:10px;height:10px;border-radius:50%;background:#555;flex-shrink:0;';
+      outer.appendChild(dot);
+      outer.appendChild(document.createTextNode(text));
+      return outer;
+    }
+
+    function applySiteConfig() {
+      // Site name hint in the reachability bar
+      const siteLabel = $('dstat-site-label');
+      if (siteLabel) {
+        siteLabel.textContent = `[${SITE.site}]`;
+        siteLabel.style.display = 'inline';
+      }
+      // Mocap naming (checkbox + reachability chip)
+      const labels = _mocapLabels();
+      const chkLabel = $('chk-phasespace-label');
+      if (chkLabel) chkLabel.textContent = labels.chk;
+      const dotLabel = $('dstat-mocap-label');
+      if (dotLabel) dotLabel.textContent = labels.dot;
+      // Rebuild receiver reachability chips
+      const chipWrap = $('dstat-receivers');
+      if (chipWrap) {
+        chipWrap.innerHTML = '';
+        SITE.receivers.forEach(rx => chipWrap.appendChild(_dotChip('dstat-' + rx, rx)));
+      }
+      // Rebuild receiver checkboxes (keep previous checked state, default on)
+      const rxWrap = $('receiver-checkboxes');
+      if (rxWrap) {
+        const prev = {};
+        rxWrap.querySelectorAll('input[type="checkbox"]').forEach(cb => {
+          prev[cb.id] = cb.checked;
+        });
+        rxWrap.innerHTML = '';
+        SITE.receivers.forEach(rx => {
+          const id = 'chk-rx-' + rx;
+          const label = document.createElement('label');
+          const cb = document.createElement('input');
+          cb.type = 'checkbox';
+          cb.id = id;
+          cb.checked = prev[id] !== undefined ? prev[id] : true;
+          cb.addEventListener('change', updateDeviceStatusBarVisibility);
+          label.appendChild(cb);
+          label.appendChild(document.createTextNode(' ' + rx));
+          rxWrap.appendChild(label);
+        });
+      }
+      applyHardwareConfig();
+      applyPhasespaceVisibility();
+      pollDeviceStatus();
+    }
+
+    // Hide the controls for peripherals the site config says are absent.
+    function applyHardwareConfig() {
+      const hw = SITE.hardware || {};
+      const hideHw = (labelId, chkId, available) => {
+        const lbl = $(labelId);
+        if (lbl) lbl.style.display = available ? '' : 'none';
+        const chk = $(chkId);
+        if (!available && chk && chk.checked) {
+          chk.checked = false;
+          chk.dispatchEvent(new Event('change'));  // updates dependent sections + saved state
+        }
+      };
+      hideHw('lbl-webcam', 'chk-webcam', hw.webcam !== false);
+      hideHw('lbl-phone', 'chk-phone', hw.phone !== false);
+      hideHw('lbl-basler', 'chk-basler', hw.basler !== false);
+      hideHw('lbl-led', 'chk-led', hw.esp_led !== false);
+      // Basler reachability chips + auto-connect only where the cameras exist
+      const baslerAvail = hw.basler !== false;
+      for (let i = 0; i < 4; i++) {
+        const chip = $('chip-cam' + i);
+        if (chip) chip.style.display = baslerAvail ? 'flex' : 'none';
+      }
+      if (baslerAvail) applyBaslerVisibility(true);
+      // Band toggle: hidden sites always record on the configured site channel
+      const bandWrap = $('band-toggle-wrap');
+      if (bandWrap) bandWrap.style.display = (hw.band_toggle === false) ? 'none' : '';
+      // Default the radio to the site's band unless the user picked one already
+      const savedBand = localStorage.getItem('rec:wifi-band');
+      const wantBand = (hw.band_toggle === false || !savedBand) ? SITE.band : savedBand;
+      const radio = document.querySelector(`input[name="wifi-band"][value="${wantBand}"]`);
+      if (radio) radio.checked = true;
+    }
+
+    let _siteConfigLoaded = false;
+
+    async function loadSiteConfig() {
+      try {
+        const res = await fetch('/api/site-config');
+        if (res.ok) {
+          const j = await res.json();
+          if (j && j.mocap_backend) {
+            SITE = {
+              site: j.site || 'tudelft',
+              mocap_backend: j.mocap_backend,
+              receivers: (j.receivers && j.receivers.length) ? j.receivers : SITE.receivers,
+              band: j.band || SITE.band,
+              hardware: Object.assign({}, SITE.hardware, j.hardware || {}),
+            };
+          }
+        }
+      } catch (_) { }
+      _siteConfigLoaded = true;
+      applySiteConfig();
+      keepAliveTick();  // initial pulse was deferred until the site was known
+    }
+
+    // ── Device reachability polling ───────────────────────────────────────
+    function _updateBaslerDots() {
+      for (let i = 0; i < 4; i++) {
+        const dot = $('dstat-cam' + i);
+        if (!dot) continue;
+        const connected = !!_baslerConnected[i];
+        if (!connected) { dot.style.background = '#e74c3c'; continue; }
+        const state = (_baslerSensorStates[i] || '').toLowerCase();
+        if (state === 'standby' || state === 'bslsensorstandby') {
+          dot.style.background = '#f5a623';  // amber = standby
+        } else {
+          dot.style.background = '#4caf50';  // green = on
+        }
+      }
+    }
+    let _baslerConnected = {};  // {0: bool, 1: bool, ...}
+
+    async function pollDeviceStatus() {
+      const psIp = ($('server-ip-input') && $('server-ip-input').value.trim()) || '192.168.10.230';
+      try {
+        const res = await fetch(`/api/device-status?ps_ip=${encodeURIComponent(psIp)}`);
+        if (!res.ok) return;
+        const d = await res.json();
+        const nonCamKeys = ['mocap', 'usrp', ...SITE.receivers];
+        nonCamKeys.forEach(k => {
+          const dot = $('dstat-' + k);
+          if (dot) dot.style.background = d[k] ? '#4caf50' : '#e74c3c';
+        });
+        for (let i = 0; i < 4; i++) {
+          _baslerConnected[i] = !!d['cam' + i];
+        }
+        _updateBaslerDots();
+        const ts = new Date().toLocaleTimeString();
+        const el = $('dstat-last-update');
+        if (el) el.textContent = 'updated ' + ts;
+        // If basler is connecting (not yet done), retry in 3s so dots go green promptly
+        if (d.basler_state === 'connecting') {
+          setTimeout(pollDeviceStatus, 3000);
+        }
+      } catch (_) { }
+    }
+    loadSiteConfig();
+    setInterval(pollDeviceStatus, 5000);
+
+    // ── Device status bar: all devices always visible ─────────────────────
+    function updateDeviceStatusBarVisibility() {
+      pollDeviceStatus();
+    }
+    updateDeviceStatusBarVisibility();
+
+    // ── General settings persistence ──────────────────────────────────────
+    // Checkboxes, text/number inputs, selects, and radio buttons are all saved
+    // to localStorage under the key 'rec:' + element id.
+    const _PERSIST_IDS = [
+      // What to record
+      'chk-phasespace', 'chk-csi', 'chk-webcam', 'chk-phone', 'chk-mmwave', 'chk-led',
+      // Output formats
+      'chk-out-parquet', 'chk-out-c3d', 'chk-out-csv',
+      // Timing
+      'start-delay-input', 'duration-input',
+      // Person label
+      'person-label-select',
+      // LED (value only; server-ip/profile have their own dedicated storage)
+      'led-strength-input', 'led-port-input',
+    ];
+    function _saveAllSettings() {
+      _PERSIST_IDS.forEach(id => {
+        const el = $(id); if (!el) return;
+        const val = el.type === 'checkbox' ? String(el.checked) : el.value;
+        localStorage.setItem('rec:' + id, val);
+      });
+      // Radio buttons (wifi band)
+      const band = document.querySelector('input[name="wifi-band"]:checked');
+      if (band) localStorage.setItem('rec:wifi-band', band.value);
+    }
+    function _restoreAllSettings() {
+      _PERSIST_IDS.forEach(id => {
+        const el = $(id); if (!el) return;
+        const saved = localStorage.getItem('rec:' + id);
+        if (saved === null) return;
+        if (el.type === 'checkbox') el.checked = saved === 'true';
+        else el.value = saved;
+      });
+      // Radio buttons (wifi band)
+      const savedBand = localStorage.getItem('rec:wifi-band');
+      if (savedBand) {
+        const radio = document.querySelector(`input[name="wifi-band"][value="${savedBand}"]`);
+        if (radio) radio.checked = true;
+      }
+    }
+    // Restore before applying visibility callbacks
+    _restoreAllSettings();
+    // Load person names, annotate the dropdown, then auto-enable activities
+    loadPersonNames().then(async () => {
+      showActivities = true;
+      const grp = $('activities-group');
+      const btn = $('toggle-activities-btn');
+      const recWrap = $('recording-select-container');
+      if (grp) grp.style.display = 'block';
+      if (recWrap) recWrap.style.display = 'flex';
+      if (btn) btn.textContent = 'Hide activities during recording';
+      await loadActivitiesCsv();
+      startActivitiesPolling();
+      updateTimerActivitiesVisibility();
+    });
+    // Keep LED range slider in sync after restore
+    const _ledNum = $('led-strength-input'), _ledRange = $('led-strength-range');
+    if (_ledNum && _ledRange) _ledRange.value = _ledNum.value;
+    // Attach save listeners to every persisted element
+    _PERSIST_IDS.forEach(id => {
+      const el = $(id); if (!el) return;
+      el.addEventListener('change', _saveAllSettings);
+      if (el.type === 'number' || el.type === 'text') el.addEventListener('input', _saveAllSettings);
+    });
+    document.querySelectorAll('input[name="wifi-band"]').forEach(r =>
+      r.addEventListener('change', _saveAllSettings)
+    );
+
+    // CSI checkbox: show/hide WiFi/CSI section
+    function applyStartDelayMinimum() {
+      const input = $('start-delay-input');
+      if (!input) return;
+      const minDelay = 5;
+      input.min = minDelay;
+      if (parseInt(input.value) < minDelay) input.value = minDelay;
+    }
+    function applyCsiVisibility() {
+      const wifiSection = document.querySelector('.sec-wifi');
+      if (wifiSection) wifiSection.style.display = $('chk-csi').checked ? 'block' : 'none';
+      applyStartDelayMinimum();
+    }
+    $('chk-csi').addEventListener('change', () => { applyCsiVisibility(); updateDeviceStatusBarVisibility(); });
+    ['chk-rx-asus1', 'chk-rx-asus2', 'chk-rx-asus3'].forEach(id => {
+      const el = $(id); if (el) el.addEventListener('change', updateDeviceStatusBarVisibility);
+    });
+    ['chk-bc-0', 'chk-bc-1', 'chk-bc-2', 'chk-bc-3'].forEach(id => {
+      const el = $(id); if (el) el.addEventListener('change', updateDeviceStatusBarVisibility);
+    });
+    document.querySelectorAll('input[name="wifi-band"]').forEach(r => r.addEventListener('change', applyStartDelayMinimum));
+    // PhaseSpace streaming controls
+    async function psUpdateStatus() {
+      try {
+        const res = await fetch('/api/phasespace/stream/status');
+        const j = await res.json();
+        const el = $('ps-stream-indicator');
+        const btn = $('ps-toggle-stream-btn');
+        const elTop = $('ps-stream-indicator-top');
+        const btnTop = $('ps-toggle-stream-top-btn');
+        if (j.streaming) {
+          el.textContent = 'on';
+          el.classList.remove('off');
+          el.classList.add('on');
+          btn.textContent = 'Stop PhaseSpace Stream';
+          if (elTop) {
+            elTop.textContent = 'on';
+            elTop.classList.remove('off');
+            elTop.classList.add('on');
+          }
+          // top button text managed by updateStreamButtonLabel
+        } else {
+          el.textContent = 'off';
+          el.classList.remove('on');
+          el.classList.add('off');
+          btn.textContent = 'Start PhaseSpace Stream';
+          if (elTop) {
+            elTop.textContent = 'off';
+            elTop.classList.remove('on');
+            elTop.classList.add('off');
+          }
+          // top button text managed by updateStreamButtonLabel
+        }
+        updateStreamButtonLabel();
+      } catch (e) {
+        const el = $('ps-stream-indicator');
+        // Attempt a fallback optimistic check once after short delay if unknown
+        el.textContent = 'unknown';
+        el.classList.remove('on', 'off');
+        const elTop = $('ps-stream-indicator-top');
+        if (elTop) {
+          elTop.textContent = 'unknown';
+          elTop.classList.remove('on', 'off');
+        }
+      }
+    }
+
+    async function psToggleStream() {
+      const indicator = $('ps-stream-indicator');
+      const indicatorTop = $('ps-stream-indicator-top');
+      const currentlyOn = (indicatorTop ? indicatorTop.textContent : indicator.textContent).trim() === 'on';
+      const btn = $('ps-toggle-stream-btn');
+      const btnTop = $('ps-toggle-stream-top-btn');
+      btn.disabled = true;
+      if (btnTop) btnTop.disabled = true;
+      try {
+        if (!currentlyOn) {
+          // starting
+          const device = $('server-ip-input').value.trim() || '192.168.10.230';
+          const profile = $('profile-select').value || '';
+          const res = await fetch('/api/phasespace/stream/start', {
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ device, profile })
+          });
+          const j = await res.json();
+          if (!res.ok || !j.ok) throw new Error(j.error || 'failed');
+        } else {
+          // stopping
+          const res = await fetch('/api/phasespace/stream/stop', { method: 'POST' });
+          const j = await res.json();
+          if (!res.ok || !j.ok) throw new Error(j.error || 'failed');
+        }
+        psUpdateStatus();
+      } catch (e) {
+        showErrors([`PhaseSpace stream toggle failed: ${e.message || e}`]);
+      } finally {
+        btn.disabled = false;
+        if (btnTop) btnTop.disabled = false;
+      }
+    }
+
+    $('ps-toggle-stream-btn').addEventListener('click', psToggleStream);
+    psUpdateStatus();
+    // Periodically refresh status so UI reflects external changes
+    setInterval(psUpdateStatus, 5000);
+
+    // ── PhaseSpace marker health polling ─────────────────────────────────────
+    // During a recording with PS enabled, poll the heartbeat file mtime.
+    // Show a warning in the timer panel if frames have not arrived for > 5 s.
+    let _psMarkerPollInterval = null;
+    const PS_STALE_THRESHOLD_S = 5;
+
+    function showPsMarkerWarning(stale, ageSec) {
+      const el = $('timer-ps-warning');
+      if (!el) return;
+      if (stale) {
+        const age = ageSec != null ? ` (${Math.round(ageSec)}s ago)` : '';
+        el.textContent = `⚠ PhaseSpace markers stopped${age}`;
+        el.style.display = 'block';
+      } else {
+        el.style.display = 'none';
+        el.textContent = '';
+      }
+    }
+
+    function startPsMarkerPoll() {
+      if (_psMarkerPollInterval) return;
+      _psMarkerPollInterval = setInterval(async () => {
+        // Only warn if phasespace was selected for this recording
+        if (!($('chk-phasespace') || {}).checked) return;
+        // Only warn when in the recording phase (not countdown)
+        if (!currentRecordingId) return;
+        try {
+          const res = await fetch('/api/phasespace/marker-health');
+          const j = await res.json();
+          if (!j.ok || !j.ready) return;  // no active recording or dir not set yet
+          // age_s === null means heartbeat file doesn't exist yet (pre-start countdown)
+          if (j.age_s === null) return;
+          showPsMarkerWarning(j.age_s > PS_STALE_THRESHOLD_S, j.age_s);
+        } catch (_) {}
+      }, 2000);
+    }
+
+    function stopPsMarkerPoll() {
+      if (_psMarkerPollInterval) { clearInterval(_psMarkerPollInterval); _psMarkerPollInterval = null; }
+      showPsMarkerWarning(false);
+    }
+
+    // ── MoCap keep-alive ─────────────────────────────────────────────────────
+    // When idle, pulse the PhaseSpace stream for 10 s every 3 minutes so the
+    // micro-drivers stay warm.  Enabled by default; the button toggles it off.
+    let _keepAliveEnabled = true;
+    let _keepAliveStopTimer = null;
+    let _keepAliveCooldownUntil = 0;  // epoch ms; keep-alive blocked until this time after recording
+
+    function updateKeepAliveBtn() {
+      const btn = $('ps-keepalive-btn');
+      if (!btn) return;
+      if (_keepAliveEnabled) {
+        btn.textContent = 'Keep Alive: ON';
+        btn.classList.add('keepalive-on');
+        btn.classList.remove('keepalive-off');
+      } else {
+        btn.textContent = 'Keep Alive: OFF';
+        btn.classList.remove('keepalive-on');
+        btn.classList.add('keepalive-off');
+      }
+    }
+
+    async function keepAliveTick() {
+      if (!_keepAliveEnabled) return;
+      // Wait for /api/site-config: the SITE defaults say phasespace, which
+      // would wrongly pulse the stream on a VICON site.
+      if (!_siteConfigLoaded) {
+        console.log('[keep-alive] skipped — site config not loaded yet');
+        return;
+      }
+      // Only the phasespace backend has a local stream to keep alive
+      if (SITE.mocap_backend !== 'phasespace') {
+        console.log('[keep-alive] skipped — mocap backend is ' + SITE.mocap_backend);
+        return;
+      }
+      // Skip if phasespace is not selected for recording
+      if (!($('chk-phasespace') || {}).checked) {
+        console.log('[keep-alive] skipped — phasespace not selected');
+        return;
+      }
+      // Skip if a recording is active
+      if (currentRecordingId || document.body.classList.contains('recording-mode')) {
+        console.log('[keep-alive] skipped — recording in progress');
+        return;
+      }
+      // Skip for 1 minute after a recording ends to avoid disturbing post-processing
+      if (Date.now() < _keepAliveCooldownUntil) {
+        const sLeft = Math.ceil((_keepAliveCooldownUntil - Date.now()) / 1000);
+        console.log(`[keep-alive] skipped — post-recording cooldown (${sLeft}s left)`);
+        return;
+      }
+      // Skip if stream is already on (a user started it manually)
+      const indTop = $('ps-stream-indicator-top');
+      if (indTop && indTop.textContent.trim() === 'on') {
+        console.log('[keep-alive] skipped — stream already on');
+        return;
+      }
+      console.log('[keep-alive] pulsing PhaseSpace stream');
+      try {
+        const device = ($('server-ip-input') || {}).value.trim() || '192.168.10.230';
+        const profile = ($('profile-select') || {}).value || '';
+        await fetch('/api/phasespace/stream/start', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ device, profile, source: 'keepalive' })
+        });
+        await psUpdateStatus();
+        // Schedule auto-stop after 10 seconds
+        if (_keepAliveStopTimer) clearTimeout(_keepAliveStopTimer);
+        _keepAliveStopTimer = setTimeout(async () => {
+          _keepAliveStopTimer = null;
+          // Only stop if still idle
+          if (!currentRecordingId && !document.body.classList.contains('recording-mode')) {
+            console.log('[keep-alive] stopping stream after 10 s pulse');
+            await fetch('/api/phasespace/stream/stop', { method: 'POST' });
+            await psUpdateStatus();
+          } else {
+            console.log('[keep-alive] skipping auto-stop — recording now active');
+          }
+        }, 10000);
+      } catch (e) {
+        console.warn('[keep-alive] tick failed:', e);
+      }
+    }
+
+    setInterval(keepAliveTick, 3 * 60 * 1000);
+    keepAliveTick();  // fire immediately at page load
+
+    $('ps-keepalive-btn').addEventListener('click', () => {
+      _keepAliveEnabled = !_keepAliveEnabled;
+      updateKeepAliveBtn();
+    });
+    updateKeepAliveBtn();
+    // Recording Controls header toolbar bindings
+    (function initTopToolbar() {
+      const startTop = $('start-recording-top-btn');
+      const psTop = $('ps-toggle-stream-top-btn');
+      if (startTop) startTop.addEventListener('click', () => startRecording(false));
+      if (psTop) psTop.addEventListener('click', streamToggle);
+    })();
+    // Init phasespace-dependent sections visibility
+    applyPhasespaceVisibility();
+    updateStreamButtonVisibility();
+    applyCsiVisibility();
+    // Remember last selected profile per IP
+    $('profile-select').addEventListener('change', () => {
+      const ip = $('server-ip-input').value.trim() || '192.168.10.230';
+      const map = loadJSON(LS_KEYS.lastProfileByIp, {}) || {};
+      map[ip] = $('profile-select').value || '';
+      saveJSON(LS_KEYS.lastProfileByIp, map);
+    });
+    // When server IP changes, try to load cached profiles for that IP
+    $('server-ip-input').addEventListener('change', () => {
+      const ip = $('server-ip-input').value.trim() || '192.168.10.230';
+      localStorage.setItem(LS_KEYS.lastServerIp, ip);
+      loadCachedProfilesForIp(ip);
+    });
+    // Initialize from cache on first load
+    (function initFromCache() {
+      const lastIp = localStorage.getItem(LS_KEYS.lastServerIp);
+      if (lastIp) {
+        $('server-ip-input').value = lastIp;
+        loadCachedProfilesForIp(lastIp);
+      } else {
+        // Still try to load cache for default IP
+        const defaultIp = $('server-ip-input').value.trim() || '192.168.10.230';
+        loadCachedProfilesForIp(defaultIp);
+      }
+
+    })();
+
+    // Live current epoch seconds ticker
+    (function startEpochTicker() {
+      const el = $('current-epoch');
+      if (!el) return;
+      const update = () => { el.textContent = Math.floor(Date.now() / 1000).toString(); };
+      update();
+      setInterval(update, 1000);
+    })();
+    $('toggle-activities-btn').addEventListener('click', async () => {
+      showActivities = !showActivities;
+      const grp = $('activities-group');
+      const btn = $('toggle-activities-btn');
+      const recWrap = $('recording-select-container');
+      if (showActivities) {
+        grp.style.display = 'block';
+        if (recWrap) recWrap.style.display = 'flex';
+        btn.textContent = 'Hide activities during recording';
+        await loadActivitiesCsv();
+        startActivitiesPolling();
+        updateTimerActivitiesVisibility();
+        // Inform user schedule is loaded
+        const personName = getCurrentPersonName();
+        const csvFile = personName ? `recording_activities_${personName}.csv` : 'recording_activities.csv';
+        if (selectedRecordingId) {
+          showSuccess(`Showing activities from settings/${csvFile} (recording: ${selectedRecordingId})`);
+        } else {
+          showSuccess(`Showing activities from settings/${csvFile}`);
+        }
+      } else {
+        grp.style.display = 'none';
+        if (recWrap) recWrap.style.display = 'none';
+        btn.textContent = 'Show activities during recording';
+        stopActivitiesPolling();
+        updateTimerActivitiesVisibility();
+      }
+    });
+
+    // Reload activities when person label changes (named persons have their own CSV)
+    $('person-label-select').addEventListener('change', async () => {
+      if (showActivities) {
+        await loadActivitiesCsv();
+        const personName = getCurrentPersonName();
+        const csvFile = personName ? `recording_activities_${personName}.csv` : 'recording_activities.csv';
+        showSuccess(`Switched to activities from settings/${csvFile}`);
+      }
+    });
+
+    // Bind recording selection change to rebuild schedule and show a message
+    (function bindRecordingSelect() {
+      const sel = $('recording-select');
+      if (!sel) return;
+      sel.addEventListener('change', () => {
+        const val = sel.value || '';
+        if (!val) return;
+        const prev = selectedRecordingId;
+        selectedRecordingId = val;
+        localStorage.setItem(LS_KEYS.activitiesSelectedRecordingId, selectedRecordingId);
+        rebuildFilteredSchedule();
+        if (prev !== selectedRecordingId) {
+          const msg = activityScheduleTotal > 0
+            ? `Activities updated for recording: ${selectedRecordingId} — duration set to ${activityScheduleTotal}s`
+            : `Activities updated for recording: ${selectedRecordingId}`;
+          showSuccess(msg);
+        }
+      });
+
+      // Next recording button: advance dropdown by one and trigger change
+      const nextBtn = $('next-recording-btn');
+      if (nextBtn) {
+        nextBtn.addEventListener('click', () => {
+          if (!sel || sel.options.length < 2) return;
+          sel.selectedIndex = (sel.selectedIndex + 1) % sel.options.length;
+          sel.dispatchEvent(new Event('change'));
+        });
+      }
+    })();
+  </script>
+
+  <script>
+    // ── Activity Editor ──────────────────────────────────────────────────────
+    // State object; rebuilt each time the modal is opened.
+    let _ae = null;
+    let _aeDragIdx = null;
+
+    function openActivityEditor() {
+      // Build state from current allActivitiesRows (loaded from CSV on page)
+      const typeMap = {};
+      for (const r of allActivitiesRows) {
+        typeMap[r.activity_id] = r.activity_name;
+      }
+      const activityTypes = Object.entries(typeMap)
+        .map(([id, name]) => ({ id: Number(id), name }))
+        .sort((a, b) => a.id - b.id);
+
+      // Build recordings map: { "0": [{activityId, duration}, ...], ... }
+      const recordings = {};
+      for (const r of allActivitiesRows) {
+        const key = String(r.recording_id);
+        if (!recordings[key]) recordings[key] = [];
+        recordings[key].push({ activityId: r.activity_id, duration: r.duration_seconds });
+      }
+      // Segments already in segment_index order since allActivitiesRows is sorted on load
+      for (const key of Object.keys(recordings)) {
+        recordings[key] = allActivitiesRows
+          .filter(r => String(r.recording_id) === key)
+          .sort((a, b) => a.segment_index - b.segment_index)
+          .map(r => ({ activityId: r.activity_id, duration: r.duration_seconds }));
+      }
+
+      const keys = Object.keys(recordings).sort((a, b) => Number(a) - Number(b));
+
+      _ae = {
+        activityTypes: activityTypes.length ? activityTypes : [{ id: 1, name: 'New Activity' }],
+        recordings,
+        currentRecordingId: keys.length ? keys[0] : null,
+      };
+
+      document.getElementById('activity-editor-modal').style.display = 'block';
+      aeRender();
+    }
+
+    function closeActivityEditor() {
+      document.getElementById('activity-editor-modal').style.display = 'none';
+    }
+
+    // Close on backdrop click
+    document.getElementById('activity-editor-modal').addEventListener('click', function (e) {
+      if (e.target === this) closeActivityEditor();
+    });
+
+    function aeNextId() {
+      if (!_ae.activityTypes.length) return 1;
+      return Math.max(..._ae.activityTypes.map(t => t.id)) + 1;
+    }
+
+    function aeRender() {
+      aeRenderActivityTypes();
+      aeRenderRecordingSelect();
+      aeRenderSegments();
+    }
+
+    function aeRenderActivityTypes() {
+      const list = document.getElementById('ae-types-list');
+      list.innerHTML = '';
+      _ae.activityTypes.forEach((t, i) => {
+        const row = document.createElement('div');
+        row.style.cssText = 'display:flex; align-items:center; gap:5px; margin-bottom:6px;';
+        const idBadge = document.createElement('span');
+        idBadge.textContent = '#' + t.id;
+        idBadge.style.cssText = 'font-size:11px; color:#555; min-width:26px; text-align:right; flex-shrink:0;';
+        const inp = document.createElement('input');
+        inp.type = 'text';
+        inp.value = t.name;
+        inp.style.cssText = 'flex:1; padding:5px 7px; font-size:12px; background:#1a1a1a; border:1px solid #333; border-radius:4px; color:#fff; width:auto;';
+        inp.addEventListener('input', () => {
+          _ae.activityTypes[i].name = inp.value;
+          // Update segment dropdowns live
+          document.querySelectorAll('.ae-act-select').forEach(sel => {
+            const optIdx = Array.from(sel.options).findIndex(o => Number(o.value) === t.id);
+            if (optIdx >= 0) sel.options[optIdx].textContent = inp.value || '(unnamed)';
+          });
+        });
+        const delBtn = document.createElement('button');
+        delBtn.textContent = '✕';
+        delBtn.title = 'Remove activity type';
+        delBtn.style.cssText = 'background:none; border:none; color:#e74c3c; cursor:pointer; font-size:14px; padding:2px 5px; flex-shrink:0;';
+        delBtn.addEventListener('click', () => aeDeleteActivityType(i));
+        row.appendChild(idBadge);
+        row.appendChild(inp);
+        row.appendChild(delBtn);
+        list.appendChild(row);
+      });
+    }
+
+    function aeAddActivityType() {
+      _ae.activityTypes.push({ id: aeNextId(), name: 'New Activity' });
+      aeRenderActivityTypes();
+    }
+
+    function aeDeleteActivityType(idx) {
+      const t = _ae.activityTypes[idx];
+      const inUse = Object.values(_ae.recordings).some(segs => segs.some(s => s.activityId === t.id));
+      if (inUse && !confirm(`"${t.name}" is used in a schedule. Remove it? (Segments using it will also be removed.)`)) return;
+      if (inUse) {
+        for (const key of Object.keys(_ae.recordings)) {
+          _ae.recordings[key] = _ae.recordings[key].filter(s => s.activityId !== t.id);
+        }
+      }
+      _ae.activityTypes.splice(idx, 1);
+      aeRender();
+    }
+
+    function aeRenderRecordingSelect() {
+      const sel = document.getElementById('ae-recording-select');
+      sel.innerHTML = '';
+      const keys = Object.keys(_ae.recordings).sort((a, b) => Number(a) - Number(b));
+      if (keys.length === 0) {
+        sel.innerHTML = '<option value="">— none —</option>';
+      } else {
+        for (const k of keys) {
+          const opt = document.createElement('option');
+          opt.value = k;
+          opt.textContent = 'Recording ' + k;
+          if (k === _ae.currentRecordingId) opt.selected = true;
+          sel.appendChild(opt);
+        }
+        if (!_ae.currentRecordingId || !keys.includes(_ae.currentRecordingId)) {
+          _ae.currentRecordingId = keys[0];
+          sel.value = keys[0];
+        }
+      }
+    }
+
+    function aeSelectRecording(val) {
+      _ae.currentRecordingId = val || null;
+      aeRenderSegments();
+    }
+
+    function aeNewRecording() {
+      const existingIds = Object.keys(_ae.recordings).map(Number);
+      const newId = String(existingIds.length === 0 ? 0 : Math.max(...existingIds) + 1);
+      _ae.recordings[newId] = [];
+      _ae.currentRecordingId = newId;
+      aeRenderRecordingSelect();
+      aeRenderSegments();
+    }
+
+    function aeDeleteRecording() {
+      if (!_ae.currentRecordingId) return;
+      if (!confirm('Delete recording ' + _ae.currentRecordingId + ' and all its segments?')) return;
+      delete _ae.recordings[_ae.currentRecordingId];
+      const keys = Object.keys(_ae.recordings).sort((a, b) => Number(a) - Number(b));
+      _ae.currentRecordingId = keys.length ? keys[0] : null;
+      aeRenderRecordingSelect();
+      aeRenderSegments();
+    }
+
+    function aeCurrentSegs() {
+      if (!_ae.currentRecordingId) return [];
+      return _ae.recordings[_ae.currentRecordingId] || [];
+    }
+
+    function aeUpdateTotalDuration() {
+      const total = aeCurrentSegs().reduce((s, r) => s + (r.duration || 0), 0);
+      const el = document.getElementById('ae-total-duration');
+      if (el) el.textContent = total > 0 ? 'Total: ' + total + ' s' : '';
+    }
+
+    function aeRenderSegments() {
+      const container = document.getElementById('ae-segments-list');
+      container.innerHTML = '';
+      aeUpdateTotalDuration();
+
+      if (!_ae.currentRecordingId) {
+        container.innerHTML = '<p style="opacity:0.45; font-size:13px; margin:0;">No recording selected — create one with "+ New".</p>';
+        return;
+      }
+      const segs = aeCurrentSegs();
+      if (segs.length === 0) {
+        container.innerHTML = '<p style="opacity:0.45; font-size:13px; margin:0;">No segments yet — add one below.</p>';
+        return;
+      }
+
+      segs.forEach((seg, i) => {
+        const row = document.createElement('div');
+        row.className = 'ae-seg-row';
+        row.draggable = true;
+        row.dataset.idx = String(i);
+        row.style.cssText = 'display:flex; align-items:center; gap:8px; padding:7px 8px; margin-bottom:4px; background:#1a1a1a; border:1px solid #2a2a2a; border-radius:6px; cursor:grab; user-select:none;';
+
+        // Drag handle
+        const handle = document.createElement('span');
+        handle.textContent = '⠿';
+        handle.style.cssText = 'color:#555; font-size:17px; cursor:grab; flex-shrink:0; line-height:1;';
+
+        // Index badge
+        const badge = document.createElement('span');
+        badge.textContent = String(i + 1);
+        badge.style.cssText = 'background:#2a2a2a; color:#888; border-radius:4px; padding:1px 7px; font-size:11px; min-width:22px; text-align:center; flex-shrink:0;';
+
+        // Activity type select
+        const actSel = document.createElement('select');
+        actSel.className = 'ae-act-select';
+        actSel.style.cssText = 'flex:1; padding:5px 8px; font-size:13px; background:#111; border:1px solid #333; border-radius:5px; color:#fff; min-width:0;';
+        for (const t of _ae.activityTypes) {
+          const opt = document.createElement('option');
+          opt.value = String(t.id);
+          opt.textContent = t.name;
+          if (t.id === seg.activityId) opt.selected = true;
+          actSel.appendChild(opt);
+        }
+        actSel.addEventListener('change', () => {
+          _ae.recordings[_ae.currentRecordingId][i].activityId = Number(actSel.value);
+        });
+
+        // Duration input
+        const durInput = document.createElement('input');
+        durInput.type = 'number';
+        durInput.min = '1';
+        durInput.max = '3600';
+        durInput.value = String(seg.duration || 5);
+        durInput.style.cssText = 'width:70px !important; padding:5px 8px; font-size:13px; background:#111; border:1px solid #333; border-radius:5px; color:#fff; text-align:center;';
+        durInput.addEventListener('input', () => {
+          const v = Math.max(1, parseInt(durInput.value) || 1);
+          _ae.recordings[_ae.currentRecordingId][i].duration = v;
+          aeUpdateTotalDuration();
+        });
+
+        const durLabel = document.createElement('span');
+        durLabel.textContent = 's';
+        durLabel.style.cssText = 'color:#666; font-size:12px; flex-shrink:0;';
+
+        // Delete button
+        const delBtn = document.createElement('button');
+        delBtn.textContent = '✕';
+        delBtn.title = 'Remove segment';
+        delBtn.style.cssText = 'background:none; border:none; color:#e74c3c; cursor:pointer; font-size:13px; padding:2px 5px; flex-shrink:0;';
+        delBtn.addEventListener('click', () => {
+          _ae.recordings[_ae.currentRecordingId].splice(i, 1);
+          aeRenderSegments();
+        });
+
+        row.appendChild(handle);
+        row.appendChild(badge);
+        row.appendChild(actSel);
+        row.appendChild(durInput);
+        row.appendChild(durLabel);
+        row.appendChild(delBtn);
+
+        // Drag-and-drop handlers
+        row.addEventListener('dragstart', e => {
+          _aeDragIdx = i;
+          e.dataTransfer.effectAllowed = 'move';
+          setTimeout(() => { row.style.opacity = '0.4'; }, 0);
+        });
+        row.addEventListener('dragend', () => {
+          row.style.opacity = '1';
+          _aeDragIdx = null;
+          // Clear any highlighted rows
+          document.querySelectorAll('.ae-seg-row').forEach(r => r.style.borderColor = '#2a2a2a');
+        });
+        row.addEventListener('dragover', e => {
+          e.preventDefault();
+          e.dataTransfer.dropEffect = 'move';
+          row.style.borderColor = '#e63946';
+        });
+        row.addEventListener('dragleave', () => {
+          row.style.borderColor = '#2a2a2a';
+        });
+        row.addEventListener('drop', e => {
+          e.preventDefault();
+          row.style.borderColor = '#2a2a2a';
+          if (_aeDragIdx === null || _aeDragIdx === i) return;
+          const segsArr = _ae.recordings[_ae.currentRecordingId];
+          const [moved] = segsArr.splice(_aeDragIdx, 1);
+          segsArr.splice(i, 0, moved);
+          _aeDragIdx = null;
+          aeRenderSegments();
+        });
+
+        container.appendChild(row);
+      });
+    }
+
+    function aeAddSegment() {
+      if (!_ae.currentRecordingId) {
+        aeNewRecording();
+        return;
+      }
+      if (_ae.activityTypes.length === 0) {
+        alert('Add at least one activity type first.');
+        return;
+      }
+      _ae.recordings[_ae.currentRecordingId].push({ activityId: _ae.activityTypes[0].id, duration: 10 });
+      aeRenderSegments();
+    }
+
+    async function aeSave() {
+      const rows = [];
+      for (const [recId, segs] of Object.entries(_ae.recordings)) {
+        segs.forEach((seg, idx) => {
+          const typeInfo = _ae.activityTypes.find(t => t.id === seg.activityId);
+          if (!typeInfo) return;
+          rows.push({
+            recording_id: Number(recId),
+            segment_index: idx,
+            duration_seconds: seg.duration,
+            activity_id: seg.activityId,
+            activity_name: typeInfo.name,
+          });
+        });
+      }
+      rows.sort((a, b) => a.recording_id !== b.recording_id
+        ? a.recording_id - b.recording_id
+        : a.segment_index - b.segment_index);
+
+      const saveBtn = document.getElementById('ae-save-btn');
+      saveBtn.disabled = true;
+      saveBtn.textContent = 'Saving…';
+      try {
+        const res = await fetch('/api/activities/save', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ rows }),
+        });
+        const d = await res.json();
+        if (!d.ok) throw new Error(d.error || 'Save failed');
+        closeActivityEditor();
+        await loadActivitiesCsv();
+        showSuccess('Activities saved successfully.');
+      } catch (err) {
+        alert('Save failed: ' + (err.message || String(err)));
+      } finally {
+        saveBtn.disabled = false;
+        saveBtn.textContent = 'Save to CSV';
+      }
+    }
+  </script>
+  <!-- Activity Editor Modal -->
+  <div id="activity-editor-modal"
+    style="display:none; position:fixed; inset:0; z-index:9000; background:rgba(0,0,0,0.75); overflow-y:auto; padding:24px 12px;">
+    <div
+      style="max-width:860px; margin:0 auto; background:#111; border-radius:12px; border:1px solid #333; display:flex; flex-direction:column;">
+      <!-- Header -->
+      <div
+        style="padding:14px 20px; border-bottom:1px solid #222; display:flex; align-items:center; justify-content:space-between; flex-shrink:0;">
+        <h2 style="margin:0; font-size:17px; font-weight:700;">Edit Recording Activities</h2>
+        <button onclick="closeActivityEditor()" class="btn btn-secondary"
+          style="padding:6px 12px; font-size:14px;">✕</button>
+      </div>
+      <!-- Body: two columns -->
+      <div style="display:flex; gap:0; min-height:420px; overflow:hidden; border-radius:0 0 12px 12px;">
+        <!-- Left column: activity types -->
+        <div style="width:240px; flex-shrink:0; border-right:1px solid #222; padding:16px; overflow-y:auto;">
+          <div
+            style="font-weight:700; font-size:12px; letter-spacing:0.5px; text-transform:uppercase; opacity:0.55; margin-bottom:10px;">
+            Activity Types</div>
+          <div id="ae-types-list"></div>
+          <button class="btn btn-secondary" onclick="aeAddActivityType()"
+            style="margin-top:10px; width:100%; font-size:12px; padding:7px 10px;">+ Add Type</button>
+        </div>
+        <!-- Right column: schedule editor -->
+        <div style="flex:1; padding:16px; overflow-y:auto; min-width:0;">
+          <!-- Recording selector toolbar -->
+          <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:14px;">
+            <span style="font-size:13px; font-weight:600; flex-shrink:0;">Recording ID:</span>
+            <select id="ae-recording-select"
+              style="width:auto; padding:6px 8px; font-size:13px; background:#1a1a1a; border:1px solid #333; border-radius:6px; color:#fff;"
+              onchange="aeSelectRecording(this.value)"></select>
+            <button class="btn btn-secondary" onclick="aeNewRecording()" style="font-size:12px; padding:6px 10px;">+
+              New</button>
+            <button onclick="aeDeleteRecording()"
+              style="background:none; border:1px solid #555; border-radius:6px; color:#e74c3c; cursor:pointer; font-size:12px; padding:6px 10px;">Delete</button>
+            <span id="ae-total-duration" style="margin-left:auto; font-size:12px; color:#888;"></span>
+          </div>
+          <!-- Segments list -->
+          <div id="ae-segments-list"></div>
+          <button class="btn btn-secondary" onclick="aeAddSegment()"
+            style="margin-top:10px; font-size:12px; padding:7px 12px;">+ Add Segment</button>
+        </div>
+      </div>
+      <!-- Footer -->
+      <div
+        style="padding:12px 20px; border-top:1px solid #222; display:flex; gap:8px; justify-content:flex-end; flex-shrink:0;">
+        <button class="btn btn-secondary" onclick="closeActivityEditor()" style="padding:9px 18px;">Cancel</button>
+        <button id="ae-save-btn" class="btn btn-primary" onclick="aeSave()" style="padding:9px 18px;">Save to
+          CSV</button>
+      </div>
+    </div>
+  </div>
+</body>
+
+</html>
