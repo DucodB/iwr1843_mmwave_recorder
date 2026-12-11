@@ -117,3 +117,11 @@ put the DSP frame-start cycle count in `timeCpuCycles` and print
 `SYNC_START_CYCLES <count>` after the first frame. The timestamp uses the
 host's system clock, so the host must be synchronized to PTP for comparison
 with other PTP devices.
+
+`measure_clock_drift.py` uses the same scheduled-start alignment as the
+recorder. Its CSV includes `arrival_time_us` and `estimated_timestamp_us`, both
+Unix-epoch microseconds, for each frame. The estimate uses the scheduled start,
+measured CFG UART delay, firmware startup delay, frame period, and DSP cycle
+count with the configured DSS clock rate. `host_monotonic_ns` is retained for
+drift analysis internally and is not included in the CSV.
+

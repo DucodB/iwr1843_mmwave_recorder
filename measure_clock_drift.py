@@ -7,15 +7,34 @@ from pathlib import Path
 import struct
 import threading
 import time
+from typing import NamedTuple
 
 import numpy as np
 import serial
 
-from record_radar import DSS_CLOCK_HZ, HEADER_FMT, HEADER_SIZE, MAGIC_WORD, load_config, send_cfg
+from record_radar import (
+    DSS_CLOCK_HZ,
+    HEADER_FMT,
+    HEADER_SIZE,
+    MAGIC_WORD,
+    MSS_CLOCK_HZ,
+    load_config,
+    measure_one_way_delay_us,
+    now_us,
+    read_sync_start_cycles,
+    send_cfg,
+)
 
 COUNTER_MODULUS = 1 << 32
 MAX_PACKET_SIZE = 65_536
 FRAME_TIMEOUT_S = 5.0
+
+
+class FrameSample(NamedTuple):
+    host_monotonic_ns: int
+    arrival_time_us: int
+    frame_number: int
+    dsp_cycles: int
 
 
 class FrameReader(threading.Thread):
@@ -27,8 +46,8 @@ class FrameReader(threading.Thread):
         self.stop_event = threading.Event()
         self.first_frame_event = threading.Event()
         self.done_event = threading.Event()
-        self.frames: list[tuple[int, int]] = []
-        self.last_data_ns = 0
+        self.frames: list[FrameSample] = []
+        self.last_data_monotonic_ns = 0
         self.error: Exception | None = None
 
     def run(self):
@@ -38,7 +57,7 @@ class FrameReader(threading.Thread):
                 chunk = self.data_ser.read(self.data_ser.in_waiting or 1)
                 if not chunk:
                     continue
-                self.last_data_ns = time.monotonic_ns()
+                self.last_data_monotonic_ns = time.monotonic_ns()
                 buf.extend(chunk)
 
                 while True:
@@ -62,7 +81,14 @@ class FrameReader(threading.Thread):
                     header = struct.unpack_from(HEADER_FMT, buf, 0)
                     frame_num = header[4]
                     dsp_cycles = header[5]
-                    self.frames.append((time.monotonic_ns(), dsp_cycles))
+                    self.frames.append(
+                        FrameSample(
+                            time.monotonic_ns(),
+                            now_us(),
+                            frame_num,
+                            dsp_cycles,
+                        )
+                    )
                     self.first_frame_event.set()
                     del buf[:packet_len]
         except Exception as exc:
@@ -83,12 +109,26 @@ def unwrap_counter(cycles: list[int]) -> list[int]:
     return unwrapped
 
 
-def analyze_frames(frames: list[tuple[int, int]]) -> dict:
+def estimate_frame_timestamps_us(
+    frames: list[FrameSample], first_frame_start_us: int
+) -> list[int]:
+    unwrapped = unwrap_counter([frame.dsp_cycles for frame in frames])
+    first_cycles = unwrapped[0]
+    return [
+        round(
+            first_frame_start_us
+            + (cycles - first_cycles) * 1_000_000.0 / DSS_CLOCK_HZ
+        )
+        for cycles in unwrapped
+    ]
+
+
+def analyze_frames(frames: list[FrameSample]) -> dict:
     if len(frames) < 3:
         raise RuntimeError(f"Need at least 3 frames to estimate drift; captured {len(frames)}.")
 
-    mono_ns = np.asarray([frame[0] for frame in frames], dtype=np.int64)
-    cycles = [frame[1] for frame in frames]
+    mono_ns = np.asarray([frame.host_monotonic_ns for frame in frames], dtype=np.int64)
+    cycles = [frame.dsp_cycles for frame in frames]
     host_elapsed_s = (mono_ns - mono_ns[0]).astype(np.float64) / 1_000_000_000.0
     unwrapped = np.asarray(unwrap_counter(cycles), dtype=np.float64)
     radar_elapsed_s = (unwrapped - unwrapped[0]) / DSS_CLOCK_HZ
@@ -144,7 +184,7 @@ def main():
         "--out",
         type=Path,
         default=Path("clock_drift.json"),
-        help="Summary JSON path; a sibling CSV stores only frame time and DSP cycles.",
+        help="Summary JSON path; a sibling CSV contains per-frame timing data.",
     )
     parser.add_argument(
         "--skip-config",
@@ -155,26 +195,50 @@ def main():
     if args.duration <= 0:
         parser.error("--duration must be greater than zero")
 
+    print("loading config")
     cfg = load_config(args.config)
     cfg_ser = serial.Serial(cfg["cfg_port"], baudrate=cfg["cfg_baudrate"], timeout=1.0)
     data_ser = serial.Serial(cfg["data_port"], baudrate=cfg["data_baudrate"], timeout=0.05)
     reader = None
+    chirp_meta = None
+    one_way_us = None
+    scheduled_start_us = None
+    sync_start_cycles = None
     try:
-        send_cfg(cfg_ser, cfg["profile_cfg"], send_config=not args.skip_config)
+        chirp_meta = send_cfg(
+            cfg_ser, cfg["profile_cfg"], send_config=not args.skip_config
+        )
+        one_way_us = measure_one_way_delay_us(cfg_ser, samples=cfg["rtt_samples"])
+        print(f"Estimated one-way CFG UART delay: {one_way_us} us")
         data_ser.reset_input_buffer()
         reader = FrameReader(data_ser)
         reader.start()
 
+        scheduled_start_us = now_us() + 200_000
+        fire_us = scheduled_start_us - one_way_us
+        if fire_us < now_us():
+            raise RuntimeError("Scheduled start is too soon; retry the capture.")
+        while now_us() < fire_us - 1_000:
+            time.sleep(0.001)
+        while now_us() < fire_us:
+            pass
+
         cfg_ser.reset_input_buffer()
         start_command = b"sensorStart 0\n" if args.skip_config else b"sensorStart\n"
         cfg_ser.write(start_command)
+        sync_start_cycles = read_sync_start_cycles(cfg_ser, timeout_s=1.0)
+        startup_delay_us = sync_start_cycles / (MSS_CLOCK_HZ / 1_000_000.0)
+        print(
+            f"Firmware startup delay: {startup_delay_us:.1f} us "
+            f"({sync_start_cycles} MSS cycles)"
+        )
         print(f"Waiting for first frame; then capturing for {args.duration:g} seconds.")
         if not reader.first_frame_event.wait(timeout=10.0):
             if reader.error:
                 raise RuntimeError("Frame reader failed.") from reader.error
             raise TimeoutError("No radar frame received within 10 seconds of sensorStart.")
 
-        capture_start = reader.frames[0][0]
+        capture_start = reader.frames[0].host_monotonic_ns
         next_report = 60.0
         while True:
             if reader.done_event.is_set():
@@ -182,9 +246,9 @@ def main():
                     raise RuntimeError("Frame reader stopped unexpectedly.") from reader.error
                 raise RuntimeError("Frame reader stopped before capture completed.")
             elapsed_s = (time.monotonic_ns() - capture_start) / 1_000_000_000.0
-            last_frame_ns = reader.frames[-1][0]
+            last_frame_ns = reader.frames[-1].host_monotonic_ns
             if time.monotonic_ns() - last_frame_ns > FRAME_TIMEOUT_S * 1_000_000_000:
-                if reader.last_data_ns <= last_frame_ns:
+                if reader.last_data_monotonic_ns <= last_frame_ns:
                     reason = "No new data received on the radar data serial port"
                 else:
                     reason = "Serial data is arriving, but no complete radar frames are being parsed"
@@ -215,8 +279,39 @@ def main():
         if reader is not None and reader.error:
             raise RuntimeError("Frame reader failed.") from reader.error
         raise RuntimeError("No frame reader was started.")
+    if not reader.frames:
+        raise RuntimeError("No frames captured; cannot estimate frame timestamps.")
+    if (
+        chirp_meta is None
+        or one_way_us is None
+        or scheduled_start_us is None
+        or sync_start_cycles is None
+    ):
+        raise RuntimeError("Capture ended before timestamp synchronization completed.")
 
+    startup_delay_us = sync_start_cycles / (MSS_CLOCK_HZ / 1_000_000.0)
+    frame_period_us = chirp_meta["frame_period_ms"] * 1_000.0
+    first_frame_start_us = (
+        scheduled_start_us
+        + startup_delay_us
+        + (reader.frames[0].frame_number - 1) * frame_period_us
+    )
+    estimated_timestamps_us = estimate_frame_timestamps_us(
+        reader.frames, int(round(first_frame_start_us))
+    )
     summary = analyze_frames(reader.frames)
+    summary.update(
+        {
+            "scheduled_start_us": scheduled_start_us,
+            "one_way_uart_delay_us": one_way_us,
+            "sync_start_cycles": sync_start_cycles,
+            "startup_delay_us": startup_delay_us,
+            "frame_period_us": frame_period_us,
+            "first_frame_start_us": int(round(first_frame_start_us)),
+            "mss_clock_hz": MSS_CLOCK_HZ,
+            "dss_clock_hz_used_for_timestamps": DSS_CLOCK_HZ,
+        }
+    )
     csv_path = args.out.with_suffix(".csv")
     args.out.parent.mkdir(parents=True, exist_ok=True)
     with args.out.open("w", encoding="utf-8") as json_file:
@@ -224,8 +319,25 @@ def main():
         json_file.write("\n")
     with csv_path.open("w", newline="", encoding="utf-8") as csv_file:
         writer = csv.writer(csv_file)
-        writer.writerow(("host_monotonic_ns", "dsp_cycles"))
-        writer.writerows(reader.frames)
+        writer.writerow(
+            (
+                "arrival_time_us",
+                "frame_number",
+                "dsp_cycles",
+                "estimated_timestamp_us",
+            )
+        )
+        writer.writerows(
+            (
+                frame.arrival_time_us,
+                frame.frame_number,
+                frame.dsp_cycles,
+                estimated_timestamp_us,
+            )
+            for frame, estimated_timestamp_us in zip(
+                reader.frames, estimated_timestamps_us
+            )
+        )
 
     print(f"Estimated clock drift: {summary['estimated_drift_ppm']:.3f} ppm")
     print(f"Equivalent drift: {summary['estimated_drift_us_per_hour']:.1f} us/hour")

@@ -1,0 +1,20 @@
+{
+  "frames_received": 36002,
+  "duration_s": 3600.0395344,
+  "nominal_dsp_clock_hz": 599983965.0202726,
+  "estimated_dsp_clock_hz": 600009354.1738617,
+  "estimated_drift_ppm": 42.31638688589889,
+  "estimated_drift_us_per_hour": 152338.992789236,
+  "fitted_drift_over_capture_us": 152340.6657422017,
+  "first_to_last_elapsed_difference_us": 156680.69887306046,
+  "fit_residual_p95_abs_us": 4651.607475032904,
+  "interpretation": "Positive drift means the radar clock runs faster than host monotonic time. The fitted rate estimates clock drift; first-to-last difference also includes changes in UART, driver, and packet buffering latency. Absolute frame-to-UTC offset cannot be measured without an independent hardware time reference.",
+  "scheduled_start_us": 1796983286399833,
+  "one_way_uart_delay_us": 737,
+  "sync_start_cycles": 120593,
+  "startup_delay_us": 602.965,
+  "frame_period_us": 100000.0,
+  "first_frame_start_us": 1796983286400436,
+  "mss_clock_hz": 200000000.0,
+  "dss_clock_hz_used_for_timestamps": 599983965.0202726
+}

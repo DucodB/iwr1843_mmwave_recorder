@@ -5,8 +5,8 @@ name = "iwr1843_front"
 
 # Windows: e.g. "COM4" and "COM5" (check Device Manager -> Ports)
 # Linux:   e.g. "/dev/ttyACM0" and "/dev/ttyACM1 (check ls -l /dev/serial/by-id/)"
-cfg_port = "/dev/ttyACM0"
-data_port = "/dev/ttyACM1"
+cfg_port = "COM6"
+data_port = "COM7"
 
 cfg_baudrate = 115200
 data_baudrate = 921600

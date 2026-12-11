@@ -32,7 +32,7 @@ TLV_HEADER_SIZE = struct.calcsize(TLV_HEADER_FMT)  # 8 bytes
 TLV_DETECTED_POINTS = 1
 
 MSS_CLOCK_HZ = 200_000_000.0  # 200 MHz ARM Cortex-R4F PMU counter (SYNC_START_CYCLES)
-DSS_CLOCK_HZ = 600_000_000.0  # 600 MHz C674x DSP TSCL counter (stats->frameStartTimeStamp)
+DSS_CLOCK_HZ = 599983965.0202726  # 600 MHz C674x DSP TSCL counter (stats->frameStartTimeStamp)
 
 
 def now_us() -> int:
