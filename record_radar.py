@@ -237,7 +237,7 @@ def record(
             start_us = now_us() + 200_000
 
         start_str = datetime.fromtimestamp(start_us / 1_000_000).strftime("%H:%M:%S.%f")
-        fire_us = start_us - one_way_us
+        fire_us = start_us - one_way_us - 604 # 604 us is the average estimated time between sending sensorStart and the first frame trigger 
         if fire_us < now_us():
             raise RuntimeError(f"start_us ({start_str}) is already in the past!")
 
@@ -260,6 +260,21 @@ def record(
             f"[SYNC] Started recording (SYNC_START_CYCLES={sync_start_cycles} -> "
             f"{startup_delay_us:.1f} us init delay)"
         )
+
+
+        if startup_delay_us < 604:
+            # we started too early, captures runs for a bit longer
+            print(
+                f"[WARN] Started too early! Estimated startup delay {startup_delay_us:.1f} us > 604 us."
+                "Still capturing the requested duration of frames. Some frames at the start may be discarded."
+            )
+        elif startup_delay_us > 604:
+            # we started too late, send a warning message
+            print(
+                f"[WARN] Started too late! Estimated startup delay {startup_delay_us:.1f} us < 604 us. "
+                "Some frames at the beginning may not have been captured."
+            )
+
 
         end_us = start_us + int(duration_s * 1_000_000)
         while now_us() < end_us:
