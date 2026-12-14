@@ -159,7 +159,7 @@ all: $(OBJS) $(CMD_SRCS) $(GEN_CMDS)
 	@$(MAKE) --no-print-directory -Onone "out_of_box_1843isk_mss_Debug.xer4f"
 
 dependents:
-	-cd C:/Users/Gebruiker/workspace_ccstheia/out_of_box_1843isk_dss/Debug && $(MAKE) clean all
+	-cd C:/Users/Gebruiker/workspace_ccstheia/out_of_box_1843isk_dss/Debug && $(MAKE) all
 
 # Tool invocations
 out_of_box_1843isk_mss_Debug.xer4f: $(OBJS) $(CMD_SRCS) $(GEN_CMDS) C:/Users/Gebruiker/workspace_ccstheia/out_of_box_1843isk_dss/Debug/out_of_box_1843isk_dss_Debug.xe674

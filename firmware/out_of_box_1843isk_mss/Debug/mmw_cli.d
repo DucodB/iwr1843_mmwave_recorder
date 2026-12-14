@@ -115,6 +115,9 @@ mmw_cli.oer4f: C:/ti/mmwave_sdk_03_06_02_00-LTS/packages/ti/drivers/soc/include/
 mmw_cli.oer4f: C:/ti/mmwave_sdk_03_06_02_00-LTS/packages/ti/drivers/soc/include/soc_mpu.h
 mmw_cli.oer4f: C:/ti/mmwave_sdk_03_06_02_00-LTS/packages/ti/drivers/soc/include/soc_xwr18xx.h
 mmw_cli.oer4f: C:/ti/mmwave_sdk_03_06_02_00-LTS/packages/ti/utils/mathutils/mathutils.h
+mmw_cli.oer4f: C:/ti/mmwave_sdk_03_06_02_00-LTS/packages/ti/utils/cycleprofiler/cycle_profiler.h
+mmw_cli.oer4f: C:/ti/mmwave_sdk_03_06_02_00-LTS/packages/ti/drivers/osal/CycleprofilerP.h
+mmw_cli.oer4f: C:/ti/ti-cgt-arm_16.9.6.LTS/include/stddef.h
 mmw_cli.oer4f: C:/ti/mmwave_sdk_03_06_02_00-LTS/packages/ti/demo/xwr18xx/mmw/include/mmw_config.h
 mmw_cli.oer4f: C:/ti/mmwave_sdk_03_06_02_00-LTS/packages/ti/datapath/dpc/objectdetection/objdethwa/objectdetection.h
 mmw_cli.oer4f: C:/ti/mmwave_sdk_03_06_02_00-LTS/packages/ti/drivers/edma/edma.h
@@ -289,6 +292,7 @@ mmw_cli.oer4f: C:/ti/mmwave_sdk_03_06_02_00-LTS/packages/ti/utils/hsiheader/hsih
 mmw_cli.oer4f: C:/ti/mmwave_sdk_03_06_02_00-LTS/packages/ti/utils/hsiheader/hsiprotocol.h
 mmw_cli.oer4f: C:/ti/mmwave_sdk_03_06_02_00-LTS/packages/ti/demo/utils/mmwdemo_rfparser.h
 mmw_cli.oer4f: C:/ti/mmwave_sdk_03_06_02_00-LTS/packages/ti/demo/utils/mmwdemo_error.h
+mmw_cli.oer4f: ../../out_of_box_1843isk_dss/mmw_sync.h
 
 ../mmw_cli.c:
 
@@ -519,6 +523,12 @@ C:/ti/mmwave_sdk_03_06_02_00-LTS/packages/ti/drivers/soc/include/soc_mpu.h:
 C:/ti/mmwave_sdk_03_06_02_00-LTS/packages/ti/drivers/soc/include/soc_xwr18xx.h:
 
 C:/ti/mmwave_sdk_03_06_02_00-LTS/packages/ti/utils/mathutils/mathutils.h:
+
+C:/ti/mmwave_sdk_03_06_02_00-LTS/packages/ti/utils/cycleprofiler/cycle_profiler.h:
+
+C:/ti/mmwave_sdk_03_06_02_00-LTS/packages/ti/drivers/osal/CycleprofilerP.h:
+
+C:/ti/ti-cgt-arm_16.9.6.LTS/include/stddef.h:
 
 C:/ti/mmwave_sdk_03_06_02_00-LTS/packages/ti/demo/xwr18xx/mmw/include/mmw_config.h:
 
@@ -867,4 +877,6 @@ C:/ti/mmwave_sdk_03_06_02_00-LTS/packages/ti/utils/hsiheader/hsiprotocol.h:
 C:/ti/mmwave_sdk_03_06_02_00-LTS/packages/ti/demo/utils/mmwdemo_rfparser.h:
 
 C:/ti/mmwave_sdk_03_06_02_00-LTS/packages/ti/demo/utils/mmwdemo_error.h:
+
+../../out_of_box_1843isk_dss/mmw_sync.h:
 
