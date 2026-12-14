@@ -201,46 +201,30 @@ class PointCloudHAR(nn.Module):
     def __init__(self, class_count: int):
         super().__init__()
         self.point_encoder = nn.Sequential(
-            nn.Conv1d(4, 64, 1),
-            nn.GroupNorm(8, 64),
+            nn.Conv1d(4, 32, 1),
             nn.ReLU(inplace=True),
-            nn.Conv1d(64, 128, 1),
-            nn.GroupNorm(8, 128),
-            nn.ReLU(inplace=True),
-            nn.Conv1d(128, 128, 1),
+            nn.Conv1d(32, 64, 1),
             nn.ReLU(inplace=True),
         )
         self.temporal_encoder = nn.Sequential(
-            nn.Conv1d(128, 128, 3, padding=1),
-            nn.GroupNorm(8, 128),
-            nn.ReLU(inplace=True),
-            nn.Conv1d(128, 128, 3, padding=1),
-            nn.GroupNorm(8, 128),
+            nn.Conv1d(64, 64, 3, padding=1),
             nn.ReLU(inplace=True),
             nn.AdaptiveAvgPool1d(1),
         )
-        self.classifier = nn.Sequential(
-            nn.Flatten(),
-            nn.Linear(128, 64),
-            nn.ReLU(inplace=True),
-            nn.Dropout(0.3),
-            nn.Linear(64, class_count),
-        )
+        self.classifier = nn.Linear(64, class_count)
 
     def forward(self, points: torch.Tensor, point_mask: torch.Tensor) -> torch.Tensor:
         batch, frames, point_count, _ = points.shape
-        points = points.reshape(batch * frames, point_count, 4).transpose(1, 2)
-        encoded = self.point_encoder(points)
+        x = points.reshape(batch * frames, point_count, 4).transpose(1, 2)
+        x = self.point_encoder(x)
 
         mask = point_mask.reshape(batch * frames, point_count)
-        encoded = encoded.masked_fill(~mask.unsqueeze(1), float("-inf"))
-        features = encoded.amax(dim=2)
-        # Empty frames have no valid points to pool; represent them with zero features.
-        features = torch.where(
-            mask.any(dim=1, keepdim=True), features, torch.zeros_like(features)
-        )
-        features = features.reshape(batch, frames, 128).transpose(1, 2)
-        return self.classifier(self.temporal_encoder(features))
+        x = x.masked_fill(~mask.unsqueeze(1), float("-inf")).amax(dim=2)
+        x = torch.where(mask.any(dim=1, keepdim=True), x, torch.zeros_like(x))
+
+        x = x.reshape(batch, frames, 64).transpose(1, 2)
+        x = self.temporal_encoder(x).squeeze(-1)
+        return self.classifier(x)
 
 
 def run_epoch(
