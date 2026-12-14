@@ -263,16 +263,16 @@ def record(
 
 
         if startup_delay_us < 604:
-            # we started too early, captures runs for a bit longer
-            print(
-                f"[WARN] Started too early! Estimated startup delay {startup_delay_us:.1f} us > 604 us."
-                "Still capturing the requested duration of frames. Some frames at the start may be discarded."
-            )
-        elif startup_delay_us > 604:
             # we started too late, send a warning message
             print(
                 f"[WARN] Started too late! Estimated startup delay {startup_delay_us:.1f} us < 604 us. "
                 "Some frames at the beginning may not have been captured."
+            )
+        elif startup_delay_us > 604:
+            # we started too early, captures runs for a bit longer
+            print(
+                f"[WARN] Started too early! Estimated startup delay {startup_delay_us:.1f} us > 604 us."
+                "Still capturing the requested duration of frames. Some frames at the start may be discarded."
             )
 
 
