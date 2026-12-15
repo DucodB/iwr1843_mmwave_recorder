@@ -181,6 +181,63 @@ def read_sync_start_cycles(cfg_ser: serial.Serial, timeout_s: float = 1.0) -> in
                 return int(match.group(1))
     raise TimeoutError(f"Timed out waiting for SYNC_START_CYCLES on CFG port. Buffer: {buf!r}")
 
+ # Send `sync <seq>` over the CFG port and parse `SYNC <seq> <rx_cycles> <reply_cycles>`.
+def query_dss_sync(cfg_ser, seq : int | None = None, timeout_s: float = 1.0) -> dict:
+    cmd = f"sync {seq}\n" if seq is not None else "sync\n"
+    t0_us = now_us()
+    cfg_ser.write(cmd.encode("ascii"))
+    deadline = time.monotonic() + timeout_s
+    buf = ""
+    while time.monotonic() < deadline:
+        chunk = cfg_ser.read(cfg_ser.in_waiting or 1).decode("ascii", errors="ignore")
+        if chunk:
+            buf += chunk
+            match = re.search(r"SYNC\s+(\d+)\s+(\d+)\s+(\d+)", buf)
+            if match:
+                seq, rx_cycles, reply_cycles = map(int, match.groups())
+                parsed = {
+                    "seq": seq,
+                    "rx_cycles": rx_cycles,
+                    "reply_cycles": reply_cycles,
+                    "t0_us": t0_us,
+                    "t1_us": now_us(),
+                }
+            if parsed is not None and "mmwDemo:/>" in buf:
+                return parsed
+    raise TimeoutError(f"Timed out waiting for SYNC response on CFG port. Buffer: {buf!r}")
+
+# unwrap the dss sync response to a continuous 64-bit cycle count, using the previous sync response to detect wraparounds
+def unwrap_dss_sync(sync: dict, prev_sync: dict | None = None) -> dict:
+    wrap  = 1 << 32
+    rx_32 = sync["rx_cycles"]
+    reply_32 = sync["reply_cycles"]
+    if prev_sync is None:
+        rx_64 = rx_32
+    else:
+        delta_rx = (rx_32 - prev_sync["rx_cycles"]) % wrap
+        rx_64 = prev_sync["rx_cycles_64"] + delta_rx
+
+    delta_proc = (reply_32 - rx_32) % wrap
+    reply_64 = rx_64 + delta_proc
+
+    return {
+        "seq": sync["seq"],
+        "rx_cycles": rx_32,
+        "rx_cycles_64": rx_64,
+        "reply_cycles": reply_32,
+        "reply_cycles_64": reply_64,
+        "t0_us": sync["t0_us"],
+        "t1_us": sync["t1_us"],
+    }
+
+# send 'sync' 'samples' times and return the minimum RTT sample
+def dss_sync_burst(cfg_ser, samples: int = 5) -> dict:
+    best: dict | None = None
+    for _ in range(samples):
+        sample = query_dss_sync(cfg_ser)
+        best = sample if best is None or (sample["t1_us"] - sample["t0_us"]) < (best["t1_us"] - best["t0_us"]) else best
+    return best
+
 
 # Parse a single radar packet into (frame_number, dsp_cpu_cycles, points[N, 4]).
 def parse_packet(pkt: bytes) -> tuple[int, int, np.ndarray]:
