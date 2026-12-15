@@ -263,8 +263,9 @@ def evaluate_metrics(
     loss_fn: nn.Module,
     device: torch.device,
     labels: list[str],
+    split_name: str,
 ) -> dict:
-    """Calculate validation metrics and class-wise confusion counts."""
+    """Calculate split metrics and class-wise confusion counts."""
     model.eval()
     confusion = np.zeros((len(labels), len(labels)), dtype=np.int64)
     loss_total = 0.0
@@ -296,7 +297,7 @@ def evaluate_metrics(
     )
     weighted_average = lambda values: float(np.average(values, weights=support))
     return {
-        "validation_samples": sample_count,
+        f"{split_name}_samples": sample_count,
         "loss": loss_total / sample_count,
         "accuracy": float(true_positive.sum() / sample_count),
         "macro_avg": {
@@ -354,6 +355,9 @@ def train(args: argparse.Namespace) -> None:
     train_loader = DataLoader(
         train_data, batch_size=1, shuffle=True, num_workers=0
     )
+    train_evaluation_loader = DataLoader(
+        train_data, batch_size=1, shuffle=False, num_workers=0
+    )
     validation_loader = DataLoader(
         validation_data, batch_size=1, shuffle=False, num_workers=0
     )
@@ -400,11 +404,20 @@ def train(args: argparse.Namespace) -> None:
         },
         args.output,
     )
-    metrics = evaluate_metrics(model, validation_loader, loss_fn, device, labels)
-    metrics_path = args.output.with_suffix(".metrics.json")
-    metrics_path.write_text(json.dumps(metrics, indent=2) + "\n", encoding="utf-8")
+    for split_name, loader in (
+        ("train", train_evaluation_loader),
+        ("validation", validation_loader),
+    ):
+        metrics = evaluate_metrics(
+            model, loader, loss_fn, device, labels, split_name
+        )
+        suffix = ".train.metrics.json" if split_name == "train" else ".metrics.json"
+        metrics_path = args.output.with_suffix(suffix)
+        metrics_path.write_text(
+            json.dumps(metrics, indent=2) + "\n", encoding="utf-8"
+        )
+        print(f"Saved {split_name} metrics: {metrics_path}")
     print(f"Saved best checkpoint (validation accuracy {best_accuracy:.3f}): {args.output}")
-    print(f"Saved validation metrics: {metrics_path}")
 
 
 def predict(args: argparse.Namespace) -> None:
