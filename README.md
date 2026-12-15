@@ -83,7 +83,10 @@ python har_training\har_cnn.py train --data-dir dataset
 The trainer uses an approximately 80/20 split per activity, keeping each
 recording file wholly in either training or validation. It requires at least
 two recordings per activity. The best checkpoint is saved to
-`har_training/har_model.pt`.
+`har_training/har_model.pt`. Training also writes a validation report to
+`har_training/har_model.metrics.json`, including accuracy, loss, per-activity
+precision/recall/F1/support, macro and weighted averages, and a confusion
+matrix (actual labels are rows; predictions are columns).
 
 CNN CLI options:
 
