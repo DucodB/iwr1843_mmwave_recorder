@@ -207,28 +207,37 @@ def query_dss_sync(cfg_ser, seq : int | None = None, timeout_s: float = 1.0) -> 
     raise TimeoutError(f"Timed out waiting for SYNC response on CFG port. Buffer: {buf!r}")
 
 # unwrap the dss sync response to a continuous 64-bit cycle count, using the previous sync response to detect wraparounds
-def unwrap_dss_sync(sync: dict, prev_sync: dict | None = None) -> dict:
-    wrap  = 1 << 32
-    rx_32 = sync["rx_cycles"]
-    reply_32 = sync["reply_cycles"]
-    if prev_sync is None:
-        rx_64 = rx_32
-    else:
-        delta_rx = (rx_32 - prev_sync["rx_cycles"]) % wrap
-        rx_64 = prev_sync["rx_cycles_64"] + delta_rx
+def unwrap_dss_sync(syncs: list[dict]) -> list[dict]:
+    if not syncs:
+        return []
+    
+    wrap = 1 << 32
+    unwrapped = []
+    prev_rx_32 = syncs[0]["rx_cycles"]
+    rx_64 = prev_rx_32
+    
+    for i, sync in enumerate(syncs):
+        rx_32 = sync["rx_cycles"]
+        reply_32 = sync["reply_cycles"]
 
-    delta_proc = (reply_32 - rx_32) % wrap
-    reply_64 = rx_64 + delta_proc
+        if i > 0:
+            delta_rx = (rx_32 - prev_rx_32) % wrap
+            rx_64 += delta_rx
+            prev_rx_32 = rx_32
 
-    return {
-        "seq": sync["seq"],
-        "rx_cycles": rx_32,
-        "rx_cycles_64": rx_64,
-        "reply_cycles": reply_32,
-        "reply_cycles_64": reply_64,
-        "t0_us": sync["t0_us"],
-        "t1_us": sync["t1_us"],
-    }
+        delta_proc = (reply_32 - rx_32) % wrap
+        reply_64 = rx_64 + delta_proc
+
+        unwrapped_list.append(
+            {
+                **sync,
+                "rx_cycles_64": rx_64,
+                "reply_cycles_64": reply_64,
+                "mid_cycles_64": rx_64 + (delta_proc / 2.0),
+                "mid_host_us": (sync["t0_us"] + sync["t1_us"]) / 2.0,
+            }
+        )
+    return unwrapped_list
 
 # send 'sync' 'samples' times and return the minimum RTT sample
 def dss_sync_burst(cfg_ser, samples: int = 5) -> dict:
@@ -237,6 +246,27 @@ def dss_sync_burst(cfg_ser, samples: int = 5) -> dict:
         sample = query_dss_sync(cfg_ser)
         best = sample if best is None or (sample["t1_us"] - sample["t0_us"]) < (best["t1_us"] - best["t0_us"]) else best
     return best
+
+class DSSSync(threading.Thread):
+    def __init__(self, cfg_ser: serial.Serial, interval_s: float = 5.0, samples_per_burst: int = 5):
+        super().__init__(daemon=True)
+        self.cfg_ser = cfg_ser
+        self.interval_s = interval_s
+        self.samples_per_burst = samples_per_burst
+        self.stop_event = threading.Event()
+        self.syncs: list[dict | None] = []
+    
+    def run(self):
+        try:
+            self.syncs.append(dss_sync_burst(self.cfg_ser, self.samples_per_burst))
+            while not self.stop_event.wait(self.interval_s):
+                sync = dss_sync_burst(self.cfg_ser, self.samples_per_burst)
+                self.syncs.append(unwrap_dss_sync(sync, self.latest_sync))
+            # final sync burst before stopping
+            sync = dss_sync_burst(self.cfg_ser, self.samples_per_burst)
+            self.syncs.append(unwrap_dss_sync(sync, self.latest_sync))
+        except Exception as e:
+            print(f"[DSS SYNC] Error: {e}")
 
 
 # Parse a single radar packet into (frame_number, dsp_cpu_cycles, points[N, 4]).
@@ -290,6 +320,7 @@ def record(
         reader = PacketReader(data_ser)
         reader.start()
 
+
         if start_us is None:
             start_us = now_us() + 200_000
 
@@ -310,6 +341,7 @@ def record(
         else:
             cfg_ser.write(b"sensorStart 0\n")
 
+        
         # Read firmware-reported startup delay (200 MHz MSS R4F cycles) between CLI trigger and Frame 1
         sync_start_cycles = read_sync_start_cycles(cfg_ser, timeout_s=1.0)
         startup_delay_us = sync_start_cycles / (MSS_CLOCK_HZ / 1_000_000.0)
@@ -318,6 +350,9 @@ def record(
             f"{startup_delay_us:.1f} us init delay)"
         )
 
+        print(f"[SYNC] Starting DSS sync thread (interval={5.0}s, samples_per_burst={5})...")
+        DSS_sync = DSSSync(cfg_ser, interval_s=5.0, samples_per_burst=5)
+        DSS_sync.start()
 
         if startup_delay_us < 604:
             # we started too late, send a warning message
@@ -337,6 +372,9 @@ def record(
         while now_us() < end_us:
             time.sleep(0.001)
 
+        DSS_sync.stop_event.set()
+        DSS_sync.join(timeout=2.0)
+
         cfg_ser.write(b"sensorStop\n")
         time.sleep(0.1)
         reader.stop_event.set()
@@ -345,6 +383,7 @@ def record(
         cfg_ser.close()
         data_ser.close()
 
+    # syncs = DSS_sync.syncs
     parsed = [parse_packet(pkt) for _, pkt in reader.packets]
     if not parsed:
         raise RuntimeError("No frames captured! Check COM ports and 5V/3A power supply.")
@@ -437,6 +476,8 @@ def record(
 
     print(f"[SAVE] Wrote {len(df)} frames to {parquet_path} and {meta_path} (dropped: {dropped})")
     return df
+
+# add keyboardinterup handler to stop recording gracefully
 
 
 if __name__ == "__main__":
