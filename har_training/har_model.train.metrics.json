@@ -1,0 +1,94 @@
+{
+  "train_samples": 58,
+  "loss": 0.08312448307747375,
+  "accuracy": 0.9827586206896551,
+  "macro_avg": {
+    "precision": 0.9846153846153847,
+    "recall": 0.9777777777777779,
+    "f1": 0.9802352941176471
+  },
+  "weighted_avg": {
+    "precision": 0.9840848806366048,
+    "recall": 0.9827586206896551,
+    "f1": 0.9825963488843814
+  },
+  "per_class": {
+    "boxing": {
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0,
+      "support": 12
+    },
+    "clapping": {
+      "precision": 0.9230769230769231,
+      "recall": 1.0,
+      "f1": 0.9600000000000001,
+      "support": 12
+    },
+    "flying": {
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0,
+      "support": 14
+    },
+    "squatting": {
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0,
+      "support": 11
+    },
+    "waving": {
+      "precision": 1.0,
+      "recall": 0.8888888888888888,
+      "f1": 0.9411764705882353,
+      "support": 9
+    }
+  },
+  "confusion_matrix": {
+    "labels": [
+      "boxing",
+      "clapping",
+      "flying",
+      "squatting",
+      "waving"
+    ],
+    "rows": [
+      [
+        12,
+        0,
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        12,
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        14,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        0,
+        11,
+        0
+      ],
+      [
+        0,
+        1,
+        0,
+        0,
+        8
+      ]
+    ],
+    "orientation": "rows are actual labels; columns are predicted labels"
+  }
+}
