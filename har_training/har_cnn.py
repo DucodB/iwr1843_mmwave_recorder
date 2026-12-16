@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import argparse
 from dataclasses import dataclass
+import json
 from pathlib import Path
 import random
 
@@ -256,6 +257,76 @@ def run_epoch(
     return loss_total / sample_count, correct / sample_count
 
 
+def evaluate_metrics(
+    model: PointCloudHAR,
+    loader: DataLoader,
+    loss_fn: nn.Module,
+    device: torch.device,
+    labels: list[str],
+    split_name: str,
+) -> dict:
+    """Calculate split metrics and class-wise confusion counts."""
+    model.eval()
+    confusion = np.zeros((len(labels), len(labels)), dtype=np.int64)
+    loss_total = 0.0
+    sample_count = 0
+    with torch.inference_mode():
+        for points, mask, targets in loader:
+            points, mask, targets = points.to(device), mask.to(device), targets.to(device)
+            logits = model(points, mask)
+            loss_total += loss_fn(logits, targets).item() * targets.size(0)
+            predictions = logits.argmax(dim=1)
+            for actual, predicted in zip(targets.cpu().tolist(), predictions.cpu().tolist()):
+                confusion[actual, predicted] += 1
+            sample_count += targets.size(0)
+
+    support = confusion.sum(axis=1)
+    predicted_count = confusion.sum(axis=0)
+    true_positive = np.diag(confusion)
+    precision = np.divide(
+        true_positive, predicted_count, out=np.zeros(len(labels), dtype=float),
+        where=predicted_count != 0,
+    )
+    recall = np.divide(
+        true_positive, support, out=np.zeros(len(labels), dtype=float),
+        where=support != 0,
+    )
+    f1 = np.divide(
+        2 * precision * recall, precision + recall,
+        out=np.zeros(len(labels), dtype=float), where=(precision + recall) != 0,
+    )
+    weighted_average = lambda values: float(np.average(values, weights=support))
+    return {
+        f"{split_name}_samples": sample_count,
+        "loss": loss_total / sample_count,
+        "accuracy": float(true_positive.sum() / sample_count),
+        "macro_avg": {
+            "precision": float(precision.mean()),
+            "recall": float(recall.mean()),
+            "f1": float(f1.mean()),
+        },
+        "weighted_avg": {
+            "precision": weighted_average(precision),
+            "recall": weighted_average(recall),
+            "f1": weighted_average(f1),
+        },
+        "per_class": {
+            label: {
+                "precision": float(precision[index]),
+                "recall": float(recall[index]),
+                "f1": float(f1[index]),
+                "support": int(support[index]),
+            }
+            for index, label in enumerate(labels)
+        },
+        "confusion_matrix": {
+            "labels": labels,
+            "rows": confusion.tolist(),
+            "orientation": "rows are actual labels; columns are predicted labels",
+        },
+    }
+
+
 def choose_device(name: str) -> torch.device:
     if name == "auto":
         name = "cuda" if torch.cuda.is_available() else "cpu"
@@ -283,6 +354,9 @@ def train(args: argparse.Namespace) -> None:
     )
     train_loader = DataLoader(
         train_data, batch_size=1, shuffle=True, num_workers=0
+    )
+    train_evaluation_loader = DataLoader(
+        train_data, batch_size=1, shuffle=False, num_workers=0
     )
     validation_loader = DataLoader(
         validation_data, batch_size=1, shuffle=False, num_workers=0
@@ -330,6 +404,19 @@ def train(args: argparse.Namespace) -> None:
         },
         args.output,
     )
+    for split_name, loader in (
+        ("train", train_evaluation_loader),
+        ("validation", validation_loader),
+    ):
+        metrics = evaluate_metrics(
+            model, loader, loss_fn, device, labels, split_name
+        )
+        suffix = ".train.metrics.json" if split_name == "train" else ".metrics.json"
+        metrics_path = args.output.with_suffix(suffix)
+        metrics_path.write_text(
+            json.dumps(metrics, indent=2) + "\n", encoding="utf-8"
+        )
+        print(f"Saved {split_name} metrics: {metrics_path}")
     print(f"Saved best checkpoint (validation accuracy {best_accuracy:.3f}): {args.output}")
 
 
