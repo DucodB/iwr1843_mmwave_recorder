@@ -16,10 +16,10 @@ recording file, and the complete session is one model example.
 from __future__ import annotations
 
 import argparse
-from dataclasses import dataclass
 import json
-from pathlib import Path
 import random
+from dataclasses import dataclass
+from pathlib import Path
 
 import numpy as np
 import torch
@@ -50,7 +50,9 @@ def load_recording(path: Path, require_label: bool = True) -> Recording:
         point_offsets = np.asarray(data["point_offsets"], dtype=np.int64)
 
     if require_label and not label:
-        raise ValueError(f"{path} contains an empty activity label. Re-record it with --label.")
+        raise ValueError(
+            f"{path} contains an empty activity label. Re-record it with --label."
+        )
     if len(frame_numbers) == 0:
         raise ValueError(f"No frames found in {path}")
     if len(point_offsets) != len(frame_numbers) + 1:
@@ -61,7 +63,9 @@ def load_recording(path: Path, require_label: bool = True) -> Recording:
     if all_points.size == 0:
         all_points = np.empty((0, 4), dtype=np.float32)
     elif all_points.ndim != 2 or all_points.shape[1] != 4:
-        raise ValueError(f"Expected points of shape (N, 4) (x, y, z, doppler) in {path}.")
+        raise ValueError(
+            f"Expected points of shape (N, 4) (x, y, z, doppler) in {path}."
+        )
     if (
         point_offsets[0] < 0
         or point_offsets[-1] > len(all_points)
@@ -278,11 +282,17 @@ def evaluate_metrics(
     sample_count = 0
     with torch.inference_mode():
         for points, mask, targets in loader:
-            points, mask, targets = points.to(device), mask.to(device), targets.to(device)
+            points, mask, targets = (
+                points.to(device),
+                mask.to(device),
+                targets.to(device),
+            )
             logits = model(points, mask)
             loss_total += loss_fn(logits, targets).item() * targets.size(0)
             predictions = logits.argmax(dim=1)
-            for actual, predicted in zip(targets.cpu().tolist(), predictions.cpu().tolist()):
+            for actual, predicted in zip(
+                targets.cpu().tolist(), predictions.cpu().tolist(), strict=True
+            ):
                 confusion[actual, predicted] += 1
             sample_count += targets.size(0)
 
@@ -290,18 +300,27 @@ def evaluate_metrics(
     predicted_count = confusion.sum(axis=0)
     true_positive = np.diag(confusion)
     precision = np.divide(
-        true_positive, predicted_count, out=np.zeros(len(labels), dtype=float),
+        true_positive,
+        predicted_count,
+        out=np.zeros(len(labels), dtype=float),
         where=predicted_count != 0,
     )
     recall = np.divide(
-        true_positive, support, out=np.zeros(len(labels), dtype=float),
+        true_positive,
+        support,
+        out=np.zeros(len(labels), dtype=float),
         where=support != 0,
     )
     f1 = np.divide(
-        2 * precision * recall, precision + recall,
-        out=np.zeros(len(labels), dtype=float), where=(precision + recall) != 0,
+        2 * precision * recall,
+        precision + recall,
+        out=np.zeros(len(labels), dtype=float),
+        where=(precision + recall) != 0,
     )
-    weighted_average = lambda values: float(np.average(values, weights=support))
+
+    def weighted_average(values: np.ndarray) -> float:
+        return float(np.average(values, weights=support))
+
     return {
         f"{split_name}_samples": sample_count,
         "loss": loss_total / sample_count,
@@ -347,9 +366,7 @@ def train(args: argparse.Namespace) -> None:
     torch.manual_seed(args.seed)
 
     recordings, labels = discover_recordings(args.data_dir)
-    train_records, validation_records = split_recordings(
-        recordings, 0.2, args.seed
-    )
+    train_records, validation_records = split_recordings(recordings, 0.2, args.seed)
     mean, std = fit_normalization(train_records)
     label_ids = {name: index for index, name in enumerate(labels)}
     train_data = RadarSessionDataset(
@@ -358,9 +375,7 @@ def train(args: argparse.Namespace) -> None:
     validation_data = RadarSessionDataset(
         validation_records, args.max_points, mean, std, args.seed, label_ids
     )
-    train_loader = DataLoader(
-        train_data, batch_size=1, shuffle=True, num_workers=0
-    )
+    train_loader = DataLoader(train_data, batch_size=1, shuffle=True, num_workers=0)
     train_evaluation_loader = DataLoader(
         train_data, batch_size=1, shuffle=False, num_workers=0
     )
@@ -381,9 +396,7 @@ def train(args: argparse.Namespace) -> None:
         train_loss, train_accuracy = run_epoch(
             model, train_loader, loss_fn, device, optimizer
         )
-        val_loss, val_accuracy = run_epoch(
-            model, validation_loader, loss_fn, device
-        )
+        val_loss, val_accuracy = run_epoch(model, validation_loader, loss_fn, device)
         print(
             f"Epoch {epoch:03d}/{args.epochs} "
             f"train_loss={train_loss:.4f} train_acc={train_accuracy:.3f} "
@@ -414,16 +427,14 @@ def train(args: argparse.Namespace) -> None:
         ("train", train_evaluation_loader),
         ("validation", validation_loader),
     ):
-        metrics = evaluate_metrics(
-            model, loader, loss_fn, device, labels, split_name
-        )
+        metrics = evaluate_metrics(model, loader, loss_fn, device, labels, split_name)
         suffix = ".train.metrics.json" if split_name == "train" else ".metrics.json"
         metrics_path = args.output.with_suffix(suffix)
-        metrics_path.write_text(
-            json.dumps(metrics, indent=2) + "\n", encoding="utf-8"
-        )
+        metrics_path.write_text(json.dumps(metrics, indent=2) + "\n", encoding="utf-8")
         print(f"Saved {split_name} metrics: {metrics_path}")
-    print(f"Saved best checkpoint (validation accuracy {best_accuracy:.3f}): {args.output}")
+    print(
+        f"Saved best checkpoint (validation accuracy {best_accuracy:.3f}): {args.output}"
+    )
 
 
 def predict(args: argparse.Namespace) -> None:
@@ -440,9 +451,7 @@ def predict(args: argparse.Namespace) -> None:
     model = PointCloudHAR(len(labels)).to(device)
     model.load_state_dict(checkpoint["state_dict"])
     model.eval()
-    points, mask = make_session(
-        recording, max_points, mean, std, seed=0
-    )
+    points, mask = make_session(recording, max_points, mean, std, seed=0)
     with torch.inference_mode():
         logits = model(
             torch.from_numpy(points).unsqueeze(0).to(device),

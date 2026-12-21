@@ -18,17 +18,17 @@ Can also be executed directly from the command line.
 from __future__ import annotations
 
 import argparse
-from collections.abc import Callable, Iterator, Sequence
-from dataclasses import dataclass
-from datetime import datetime
 import json
 import logging
-from pathlib import Path
 import re
 import struct
 import threading
 import time
 import tomllib
+from collections.abc import Callable, Iterator, Sequence
+from dataclasses import dataclass
+from datetime import datetime
+from pathlib import Path
 from typing import Any
 
 import numpy as np
@@ -183,7 +183,9 @@ class RadarConfig:
         if not self.magic_word:
             raise ValueError("magic_word must be non-empty bytes.")
         if self.max_packet_size < _HEADER_SIZE:
-            raise ValueError(f"max_packet_size must be >= _HEADER_SIZE ({_HEADER_SIZE}).")
+            raise ValueError(
+                f"max_packet_size must be >= _HEADER_SIZE ({_HEADER_SIZE})."
+            )
         if not self.cli_prompt:
             raise ValueError("cli_prompt must be non-empty bytes.")
 
@@ -376,7 +378,7 @@ class RecordingResult:
     @property
     def num_frames(self) -> int:
         """Return the total number of recorded frames."""
-        return int(len(self.timestamps_us))
+        return len(self.timestamps_us)
 
     def frame_points(self, index: int) -> np.ndarray:
         """Return the ``(M, 4)`` ``float32`` point array for frame ``index``.
@@ -412,7 +414,11 @@ class RecordingResult:
             )
 
 
-def _emit_status(message: str, on_status: Callable[[str], None] | None = None, level: int = logging.INFO) -> None:
+def _emit_status(
+    message: str,
+    on_status: Callable[[str], None] | None = None,
+    level: int = logging.INFO,
+) -> None:
     """Log a status message and optionally forward it to ``on_status``."""
     logger.log(level, "%s", message)
     if on_status is not None:
@@ -435,10 +441,12 @@ def datetime_to_us(dt: datetime) -> int:
     Returns:
         Unix epoch timestamp in integer microseconds.
     """
-    return int(round(dt.timestamp() * 1_000_000))
+    return round(dt.timestamp() * 1_000_000)
 
 
-def _parse_profile_text(profile_text: str, source_path: Path | None = None) -> RadarProfile:
+def _parse_profile_text(
+    profile_text: str, source_path: Path | None = None
+) -> RadarProfile:
     """Parse raw TI mmWave ``.cfg`` profile text into a :class:`RadarProfile`.
 
     Extracts CLI commands (skipping blank lines, ``%`` comments,
@@ -476,8 +484,8 @@ def _parse_profile_text(profile_text: str, source_path: Path | None = None) -> R
         if parts[0] == "channelCfg":
             if len(parts) < 3:
                 raise ValueError(f"Malformed channelCfg line: {line!r}")
-            num_rx = bin(int(parts[1])).count("1")
-            num_tx = bin(int(parts[2])).count("1")
+            num_rx = int(parts[1]).bit_count()
+            num_tx = int(parts[2]).bit_count()
         elif parts[0] == "profileCfg":
             if len(parts) < 11:
                 raise ValueError(f"Malformed profileCfg line: {line!r}")
@@ -499,14 +507,22 @@ def _parse_profile_text(profile_text: str, source_path: Path | None = None) -> R
         missing.append("frameCfg")
     if missing:
         origin = f" in {source_path}" if source_path is not None else ""
-        raise ValueError(f"Missing required radar cfg section(s){origin}: {', '.join(missing)}")
+        raise ValueError(
+            f"Missing required radar cfg section(s){origin}: {', '.join(missing)}"
+        )
 
     assert num_rx is not None and num_tx is not None
-    assert idle_time_us is not None and ramp_end_time_us is not None and num_adc_samples is not None
+    assert (
+        idle_time_us is not None
+        and ramp_end_time_us is not None
+        and num_adc_samples is not None
+    )
     assert num_loops is not None and frame_period_ms is not None
 
     if frame_period_ms <= 0:
-        raise ValueError(f"frameCfg frame_period_ms must be positive, got {frame_period_ms}.")
+        raise ValueError(
+            f"frameCfg frame_period_ms must be positive, got {frame_period_ms}."
+        )
 
     chirp_duration_us = idle_time_us + ramp_end_time_us
     fps = round(1000.0 / frame_period_ms, 2)
@@ -717,7 +733,9 @@ def load_radar_config_from_toml(
         kwargs["magic_word"] = bytes(cfg["magic_word"])
     if "cli_prompt" in cfg:
         prompt = cfg["cli_prompt"]
-        kwargs["cli_prompt"] = prompt.encode("ascii") if isinstance(prompt, str) else bytes(prompt)
+        kwargs["cli_prompt"] = (
+            prompt.encode("ascii") if isinstance(prompt, str) else bytes(prompt)
+        )
 
     radar_config = create_radar_config(**kwargs)
 
@@ -904,7 +922,9 @@ def _read_sync_start_cycles(cfg_ser: serial.Serial, timeout_s: float = 1.0) -> i
             match = re.search(r"SYNC_START_CYCLES\s+(\d+)", buf)
             if match:
                 return int(match.group(1))
-    raise TimeoutError(f"Timed out waiting for SYNC_START_CYCLES on CFG port. Buffer: {buf!r}")
+    raise TimeoutError(
+        f"Timed out waiting for SYNC_START_CYCLES on CFG port. Buffer: {buf!r}"
+    )
 
 
 def _parse_packet(
@@ -926,7 +946,9 @@ def _parse_packet(
         ValueError: If ``pkt`` is shorter than ``_HEADER_SIZE``.
     """
     if len(pkt) < _HEADER_SIZE:
-        raise ValueError(f"Packet too short ({len(pkt)} bytes < _HEADER_SIZE {_HEADER_SIZE}).")
+        raise ValueError(
+            f"Packet too short ({len(pkt)} bytes < _HEADER_SIZE {_HEADER_SIZE})."
+        )
 
     _, _, _, _, frame_num, cpu_cycles, num_obj, num_tlvs, _ = struct.unpack_from(
         _HEADER_FMT, pkt, 0
@@ -1182,7 +1204,9 @@ def _save_recording_npz(
         offsets[i + 1] = running
 
     if running > 0:
-        flat_points = np.concatenate(normalized_frames, axis=0).astype(np.float32, copy=False)
+        flat_points = np.concatenate(normalized_frames, axis=0).astype(
+            np.float32, copy=False
+        )
     else:
         flat_points = np.empty((0, 4), dtype=np.float32)
 
@@ -1348,7 +1372,9 @@ def record(
         start_str = datetime.fromtimestamp(resolved_start_us / 1_000_000).strftime(
             "%H:%M:%S.%f"
         )
-        fire_us = int(round(resolved_start_us - one_way_us - config.startup_delay_estimate_us))
+        fire_us = round(
+            resolved_start_us - one_way_us - config.startup_delay_estimate_us
+        )
         if fire_us < now_us():
             raise RadarError(f"start_us ({start_str}) is already in the past!")
 
@@ -1368,7 +1394,9 @@ def record(
         cfg_ser.write(b"sensorStart\n")
         sensor_started = True
 
-        sync_start_cycles = _read_sync_start_cycles(cfg_ser, timeout_s=config.sync_timeout_s)
+        sync_start_cycles = _read_sync_start_cycles(
+            cfg_ser, timeout_s=config.sync_timeout_s
+        )
         startup_delay_us = sync_start_cycles / (config.mss_clock_hz / 1_000_000.0)
         _emit_status(
             f"[SYNC] Started recording (SYNC_START_CYCLES={sync_start_cycles} -> "
@@ -1395,7 +1423,7 @@ def record(
                 level=logging.WARNING,
             )
 
-        end_us = resolved_start_us + int(round(duration_s * 1_000_000))
+        end_us = resolved_start_us + round(duration_s * 1_000_000)
         while now_us() < end_us:
             time.sleep(_POLL_INTERVAL_S)
 
@@ -1449,11 +1477,15 @@ def record(
             )
         timestamps_us = timestamps_us[mask]
         frame_numbers = frame_numbers[mask]
-        points_per_frame = [pts for pts, keep in zip(points_per_frame, mask) if keep]
+        points_per_frame = [
+            pts for pts, keep in zip(points_per_frame, mask, strict=True) if keep
+        ]
 
     dropped = _compute_dropped_frames(frame_numbers)
     if dropped > 0:
-        _emit_status(f"[WARN] Dropped {dropped} frames!", on_status, level=logging.WARNING)
+        _emit_status(
+            f"[WARN] Dropped {dropped} frames!", on_status, level=logging.WARNING
+        )
 
     result = _save_recording_npz(
         output_path=output_path,
@@ -1470,12 +1502,14 @@ def record(
         data_port=config.data_port,
         cfg_baudrate=config.cfg_baudrate,
         data_baudrate=config.data_baudrate,
-        profile_path=str(active_profile.source_path) if active_profile.source_path else None,
+        profile_path=str(active_profile.source_path)
+        if active_profile.source_path
+        else None,
         label=clean_label,
         chirp_meta=active_profile.to_metadata_dict(),
         start_us=resolved_start_us,
         end_us=end_us,
-        first_frame_start_us=int(round(first_frame_start_us)),
+        first_frame_start_us=round(first_frame_start_us),
         duration_s=duration_s,
         one_way_uart_delay_us=one_way_us,
         sync_start_cycles=sync_start_cycles,
@@ -1514,11 +1548,21 @@ def _build_arg_parser() -> argparse.ArgumentParser:
         default=None,
         help="Optional radar .cfg profile overriding the TOML config",
     )
-    parser.add_argument("--cfg-port", type=str, default=None, help="CLI serial port override")
-    parser.add_argument("--data-port", type=str, default=None, help="Data serial port override")
-    parser.add_argument("--cfg-baudrate", type=int, default=None, help="CLI baud rate override")
-    parser.add_argument("--data-baudrate", type=int, default=None, help="Data baud rate override")
-    parser.add_argument("--name", type=str, default=None, help="Radar unit name override")
+    parser.add_argument(
+        "--cfg-port", type=str, default=None, help="CLI serial port override"
+    )
+    parser.add_argument(
+        "--data-port", type=str, default=None, help="Data serial port override"
+    )
+    parser.add_argument(
+        "--cfg-baudrate", type=int, default=None, help="CLI baud rate override"
+    )
+    parser.add_argument(
+        "--data-baudrate", type=int, default=None, help="Data baud rate override"
+    )
+    parser.add_argument(
+        "--name", type=str, default=None, help="Radar unit name override"
+    )
     parser.add_argument(
         "--output",
         type=Path,
@@ -1562,7 +1606,9 @@ def _build_arg_parser() -> argparse.ArgumentParser:
     return parser
 
 
-def _main(argv: Sequence[str] | None = None) -> tuple[RecordingResult, RecordingMetadata]:
+def _main(
+    argv: Sequence[str] | None = None,
+) -> tuple[RecordingResult, RecordingMetadata]:
     """Run the radar recorder CLI and return ``(result, metadata)``.
 
     Args:
@@ -1576,7 +1622,9 @@ def _main(argv: Sequence[str] | None = None) -> tuple[RecordingResult, Recording
     args = parser.parse_args(argv)
 
     if args.config.exists():
-        radar_config = load_radar_config_from_toml(args.config, load_profile=args.profile is None)
+        radar_config = load_radar_config_from_toml(
+            args.config, load_profile=args.profile is None
+        )
     else:
         radar_config = create_radar_config()
 

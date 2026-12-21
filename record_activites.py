@@ -1,19 +1,31 @@
-from pathlib import Path
-from random import randint
 import argparse
-
 import threading
 import tkinter as tk
+from pathlib import Path
+from random import randint
 
 from record_radar import load_radar_config_from_toml, now_us, record
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Record multiple sessions of radar data for different activities")
-    parser.add_argument("--config", type=Path, default=Path("radar_config.toml"), help="TOML configuration file")
-    parser.add_argument("--duration", type=float, default=5.0, help="Recording duration in seconds")
-    parser.add_argument("--session_name", type=str, default="session_1", help="Output directory")
-    parser.add_argument("--iterations", type=int, default=20, help="Number of iterations")
+    parser = argparse.ArgumentParser(
+        description="Record multiple sessions of radar data for different activities"
+    )
+    parser.add_argument(
+        "--config",
+        type=Path,
+        default=Path("radar_config.toml"),
+        help="TOML configuration file",
+    )
+    parser.add_argument(
+        "--duration", type=float, default=5.0, help="Recording duration in seconds"
+    )
+    parser.add_argument(
+        "--session_name", type=str, default="session_1", help="Output directory"
+    )
+    parser.add_argument(
+        "--iterations", type=int, default=20, help="Number of iterations"
+    )
 
     args = parser.parse_args()
 
@@ -22,10 +34,12 @@ def main():
     duration_s = args.duration
 
     # read activites from activities.md
-    with open("activities.md", "r", encoding="utf-8") as f:
+    with open("activities.md", encoding="utf-8") as f:
         activities = [line.strip() for line in f.read().splitlines() if line.strip()]
 
-    print(f"Starting recording session for {len(activities)} activities for {duration_s} seconds each. Output directory: {out_dir}")
+    print(
+        f"Starting recording session for {len(activities)} activities for {duration_s} seconds each. Output directory: {out_dir}"
+    )
 
     root = tk.Tk()
     root.configure(bg="black")
@@ -41,11 +55,9 @@ def main():
         bg="black",
     )
     label.pack(expand=True)
-    
-
 
     def run():
-        for i in range (args.iterations):
+        for i in range(args.iterations):
             rnd = randint(0, len(activities) - 1)
             activity = activities[rnd]
             start_us = now_us() + 2_000_000
@@ -68,11 +80,10 @@ def main():
                 f"(saved {result.output_path}, {metadata.metadata_path})"
             )
         root.after(0, text.set, "Done")
+
     threading.Thread(target=run, daemon=True).start()
     root.mainloop()
 
 
 if __name__ == "__main__":
     main()
-
-
