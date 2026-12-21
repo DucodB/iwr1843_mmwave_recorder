@@ -94,6 +94,7 @@
 /* Obj Det instance etc */
 #include <ti/datapath/dpc/objectdetection/objdethwa/include/objectdetectioninternal.h>
 #include <ti/datapath/dpc/objectdetection/objdethwa/objectdetection.h>
+#include "mmw_sync.h"
 
 #ifdef DBG_DPC_OBJDET
 ObjDetObj     *gObjDetObj;
@@ -2386,6 +2387,21 @@ static int32_t DPC_ObjectDetection_ioctl
     if (cmd == DPC_OBJDET_IOCTL__TRIGGER_FRAME)
     {
         DPC_ObjectDetection_frameStart(handle);
+    }
+    // handle sync command and store cycle count in the arg structure
+    else if (cmd == DPC_OBJDET_IOCTL__GET_SYNC_CYCLES)
+    {
+        uint32_t rxCycles;
+        MmwDemo_DpcSyncCycles *syncCycles;
+
+        rxCycles = Cycleprofiler_getTimeStamp();
+
+        DebugP_assert(arg != NULL);
+        DebugP_assert(argLen == sizeof(MmwDemo_DpcSyncCycles));
+
+        syncCycles = (MmwDemo_DpcSyncCycles *)arg;
+        syncCycles->dssRxCycles = rxCycles;
+        syncCycles->dssReplyCycles = Cycleprofiler_getTimeStamp();
     }
     else if (cmd == DPC_OBJDET_IOCTL__STATIC_PRE_START_COMMON_CFG)
     {

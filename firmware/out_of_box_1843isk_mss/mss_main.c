@@ -634,6 +634,9 @@
 /* Profiler Include Files */
 #include <ti/utils/cycleprofiler/cycle_profiler.h>
 
+/* Inter-core Sync IOCTL Include File */
+#include "../out_of_box_1843isk_dss/mmw_sync.h"
+
 #ifdef SYS_COMMON_RTRIM_MODIFY_EN
 #include <ti/utils/rtrim/rtrimutils.h>
 #endif
@@ -680,6 +683,7 @@ MmwDemo_MSS_MCB    gMmwMssMCB;
 volatile uint32_t gSensorStartCycle;
 static volatile uint32_t gFirstFrameTriggerCycle;
 volatile uint8_t gFirstFrameTriggerCycleValid;
+static MmwDemo_DpcSyncCycles gSyncCyclesResp;
 
 /**
  * @brief
@@ -1570,6 +1574,51 @@ static int32_t MmwDemo_DPM_ioctl_blocking
 /**
  *  @b Description
  *  @n
+ *      Query the DSS DPC for its current TSCL cycle counter via blocking DPM IOCTL.
+ *
+ *  @param[in]  seq
+ *      Sequence identifier echoed in the DSS response.
+ *  @param[out] syncCycles
+ *      Populated with the sequence ID and DSS receive/reply TSCL cycle samples.
+ *
+ *  @retval
+ *      Success - 0
+ *  @retval
+ *      Error   - <0
+ */
+int32_t MmwDemo_getDspSyncCycles
+(
+    uint32_t               seq,
+    MmwDemo_DpcSyncCycles *syncCycles
+)
+{
+    MmwDemo_DpcSyncCycles req;
+    int32_t               retVal;
+
+    if ((syncCycles == NULL) || (gMmwMssMCB.objDetDpmHandle == NULL))
+    {
+        return -1;
+    }
+
+    req.seq            = seq;
+    req.dssRxCycles    = 0U;
+    req.dssReplyCycles = 0U;
+
+    retVal = MmwDemo_DPM_ioctl_blocking(gMmwMssMCB.objDetDpmHandle,
+                                        DPC_OBJDET_IOCTL__GET_SYNC_CYCLES,
+                                        &req,
+                                        sizeof(MmwDemo_DpcSyncCycles));
+    if (retVal == 0)
+    {
+        *syncCycles = gSyncCyclesResp;
+    }
+
+    return retVal;
+}
+
+/**
+ *  @b Description
+ *  @n
  *      Perform Data path driver open 
  *
  *  @retval
@@ -2241,6 +2290,15 @@ static void MmwDemo_DPC_ObjectDetection_reportFxn
                               memUsage->CoreLocalRamUsage,
                               memUsage->CoreLocalRamTotal - memUsage->CoreLocalRamUsage);
             }
+            else if (arg0 == DPC_OBJDET_IOCTL__GET_SYNC_CYCLES)
+            {
+                const MmwDemo_DpcSyncCycles *syncResp = (const MmwDemo_DpcSyncCycles *)arg1;
+
+                if (syncResp != NULL)
+                {
+                    gSyncCyclesResp = *syncResp;
+                }
+            }
 
             switch(arg0)
             {
@@ -2251,6 +2309,7 @@ static void MmwDemo_DPC_ObjectDetection_reportFxn
                  */
                 case DPC_OBJDET_IOCTL__STATIC_PRE_START_CFG:
                 case DPC_OBJDET_IOCTL__STATIC_PRE_START_COMMON_CFG:
+                case DPC_OBJDET_IOCTL__GET_SYNC_CYCLES:
                     Semaphore_post(gMmwMssMCB.DPMioctlSemHandle);
                     break;
                 default:

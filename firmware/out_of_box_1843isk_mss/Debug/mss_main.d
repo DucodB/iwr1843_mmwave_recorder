@@ -405,6 +405,7 @@ mss_main.oer4f: C:/ti/mmwave_sdk_03_06_02_00-LTS/packages/ti/demo/utils/mmwdemo_
 mss_main.oer4f: C:/ti/mmwave_sdk_03_06_02_00-LTS/packages/ti/utils/cycleprofiler/cycle_profiler.h
 mss_main.oer4f: C:/ti/mmwave_sdk_03_06_02_00-LTS/packages/ti/drivers/osal/CycleprofilerP.h
 mss_main.oer4f: C:/ti/ti-cgt-arm_16.9.6.LTS/include/stddef.h
+mss_main.oer4f: ../../out_of_box_1843isk_dss/mmw_sync.h
 mss_main.oer4f: C:/ti/mmwave_sdk_03_06_02_00-LTS/packages/ti/utils/rtrim/rtrimutils.h
 
 ../mss_main.c:
@@ -1216,6 +1217,8 @@ C:/ti/mmwave_sdk_03_06_02_00-LTS/packages/ti/utils/cycleprofiler/cycle_profiler.
 C:/ti/mmwave_sdk_03_06_02_00-LTS/packages/ti/drivers/osal/CycleprofilerP.h:
 
 C:/ti/ti-cgt-arm_16.9.6.LTS/include/stddef.h:
+
+../../out_of_box_1843isk_dss/mmw_sync.h:
 
 C:/ti/mmwave_sdk_03_06_02_00-LTS/packages/ti/utils/rtrim/rtrimutils.h:
 

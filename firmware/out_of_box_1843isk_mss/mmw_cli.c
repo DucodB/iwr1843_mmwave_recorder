@@ -65,6 +65,7 @@
 #include <ti/demo/xwr18xx/mmw/mss/mmw_mss.h>
 #include <ti/demo/utils/mmwdemo_adcconfig.h>
 #include <ti/demo/utils/mmwdemo_rfparser.h>
+#include "../out_of_box_1843isk_dss/mmw_sync.h"
 
 extern volatile uint32_t gSensorStartCycle;
 extern volatile uint8_t gFirstFrameTriggerCycleValid;
@@ -92,6 +93,7 @@ static int32_t MmwDemo_CLIChirpQualitySigImgMonCfg (int32_t argc, char* argv[]);
 static int32_t MmwDemo_CLIAnalogMonitorCfg (int32_t argc, char* argv[]);
 static int32_t MmwDemo_CLILvdsStreamCfg (int32_t argc, char* argv[]);
 static int32_t MmwDemo_CLIConfigDataPort (int32_t argc, char* argv[]);
+static int32_t MmwDemo_CLISync (int32_t argc, char* argv[]);
 
 /**************************************************************************
  *************************** Extern Definitions *******************************
@@ -1303,6 +1305,69 @@ static int32_t MmwDemo_CLICalibDataSaveRestore(int32_t argc, char* argv[])
 /**
  *  @b Description
  *  @n
+ *      This is the CLI Handler for the sync command. Queries DSS TSCL cycle
+ *      timestamps across the DPM IOCTL path and prints them to the CLI UART.
+ *
+ *  @param[in] argc
+ *      Number of arguments
+ *  @param[in] argv
+ *      Arguments
+ *
+ *  @retval
+ *      Success -   0
+ *  @retval
+ *      Error   -   <0
+ */
+static int32_t MmwDemo_CLISync (int32_t argc, char* argv[])
+{
+    static uint32_t         syncSeq = 0U;
+    MmwDemo_DpcSyncCycles   syncCycles;
+    uint32_t                seq;
+    int32_t                 retVal;
+    // parse arguments
+    if (argc == 1) // no arguments, use auto-incremented sequence number
+    {
+        syncSeq++;
+        seq = syncSeq;
+    }
+    else if (argc == 2) // one argument, use it as the sequence number (if valid)
+    {
+        char         *endPtr = NULL;
+        unsigned long parsed = strtoul(argv[1], &endPtr, 0);
+
+        if ((argv[1][0] == '\0') || (endPtr == NULL) || (*endPtr != '\0'))
+        {
+            CLI_write ("Error: Invalid usage of the CLI command\n");
+            return -1;
+        }
+        seq = (uint32_t)parsed;
+    }
+    else
+    {
+        CLI_write ("Error: Invalid usage of the CLI command\n");
+        return -1;
+    }
+
+    // Query the DSS for the sync cycles
+    retVal = MmwDemo_getDspSyncCycles(seq, &syncCycles);
+    if (retVal < 0)
+    {
+        CLI_write ("Error: Sync IOCTL failed [Error code %d]\n", retVal);
+        return -1;
+    }
+
+    // Print the sync cycles to the CLI UART
+    CLI_write ("SYNC %u %u %u\n",
+               syncCycles.seq,
+               syncCycles.dssRxCycles,
+               syncCycles.dssReplyCycles);
+
+    return 0;
+}
+
+/**
+ *  @b Description
+ *  @n
  *      This is the CLI Execution Task
  *
  *  @retval
@@ -1442,6 +1507,11 @@ void MmwDemo_CLIInit (uint8_t taskPriority)
     cliCfg.tableEntry[cnt].cmd            = "calibData";
     cliCfg.tableEntry[cnt].helpString    = "<save enable> <restore enable> <Flash offset>";
     cliCfg.tableEntry[cnt].cmdHandlerFxn  = MmwDemo_CLICalibDataSaveRestore;
+    cnt++;
+
+    cliCfg.tableEntry[cnt].cmd            = "sync";
+    cliCfg.tableEntry[cnt].helpString     = "[sequence(optional)]";
+    cliCfg.tableEntry[cnt].cmdHandlerFxn  = MmwDemo_CLISync;
     cnt++;
 
     /* Open the CLI: */
