@@ -44,13 +44,15 @@ _TLV_HEADER_SIZE: int = struct.calcsize(_TLV_HEADER_FMT)  # 8 bytes
 _TLV_DETECTED_POINTS: int = 1
 
 _MSS_CLOCK_HZ: float = 200_000_000.0  # 200 MHz ARM Cortex-R4F PMU counter
-_DSS_CLOCK_HZ: float = 599986818.2070328  # 600 MHz C674x DSP TSCL counter
+_DSS_CLOCK_HZ: float = 600_000_000.0  # 600 MHz C674x DSP TSCL counter
 _DEFAULT_CLI_PROMPT: bytes = b"mmwDemo:/>"
 
 _STOP_SETTLE_S: float = 0.1
 _READER_JOIN_TIMEOUT_S: float = 1.0
 _SPIN_WAIT_MARGIN_US: int = 1_000
 _POLL_INTERVAL_S: float = 0.001
+_SYNC_END_GUARD_US: int = 50_000
+_SYNC_DRIFT_TOLERANCE: float = 0.005
 
 __all__ = [
     "RadarConfig",
@@ -143,6 +145,8 @@ class RadarConfig:
     cfg_timeout_s: float = 1.0
     data_timeout_s: float = 0.05
     sync_timeout_s: float = 1.0
+    sync_interval_s: float = 2.0
+    sync_burst_samples: int = 3
     startup_delay_estimate_us: float = 604.0
     default_start_lead_us: int = 200_000
     mss_clock_hz: float = _MSS_CLOCK_HZ
@@ -174,6 +178,10 @@ class RadarConfig:
             raise ValueError("data_timeout_s must be positive.")
         if self.sync_timeout_s <= 0:
             raise ValueError("sync_timeout_s must be positive.")
+        if self.sync_interval_s < 0:
+            raise ValueError("sync_interval_s must be non-negative.")
+        if self.sync_burst_samples <= 0:
+            raise ValueError("sync_burst_samples must be positive.")
         if self.default_start_lead_us < 0:
             raise ValueError("default_start_lead_us must be non-negative.")
         if self.mss_clock_hz <= 0:
@@ -218,6 +226,11 @@ class RecordingMetadata:
         total_frames: Total number of frames saved in the recording.
         dropped_frames: Missing frames inferred from sequence-number gaps.
         trimmed_to_window: Whether frames were trimmed to ``[start_us, end_us]``.
+        sync_method: Timestamp alignment method used (``"sync_start_cycles"``,
+            ``"dsp_sync_offset"``, or ``"dsp_sync_linear_fit"``).
+        sync_anchors: Number of firmware ``sync`` anchor samples collected.
+        estimated_dss_clock_hz: Fitted DSS TSCL clock frequency in Hz when
+            ``sync`` anchors were used, or ``None`` otherwise.
         metadata_path: Path where the JSON metadata file was saved or loaded
             from, or ``None``.
     """
@@ -243,6 +256,9 @@ class RecordingMetadata:
     total_frames: int
     dropped_frames: int
     trimmed_to_window: bool
+    sync_method: str = "sync_start_cycles"
+    sync_anchors: int = 0
+    estimated_dss_clock_hz: float | None = None
     metadata_path: Path | None = None
 
     def to_dict(self) -> dict[str, Any]:
@@ -269,6 +285,9 @@ class RecordingMetadata:
             "total_frames": self.total_frames,
             "dropped_frames": self.dropped_frames,
             "trimmed_to_window": self.trimmed_to_window,
+            "sync_method": self.sync_method,
+            "sync_anchors": self.sync_anchors,
+            "estimated_dss_clock_hz": self.estimated_dss_clock_hz,
         }
 
     def save(self, path: str | Path) -> Path:
@@ -326,6 +345,13 @@ class RecordingMetadata:
             total_frames=int(data["total_frames"]),
             dropped_frames=int(data["dropped_frames"]),
             trimmed_to_window=bool(data["trimmed_to_window"]),
+            sync_method=str(data.get("sync_method", "sync_start_cycles")),
+            sync_anchors=int(data.get("sync_anchors", 0)),
+            estimated_dss_clock_hz=(
+                float(data["estimated_dss_clock_hz"])
+                if data.get("estimated_dss_clock_hz") is not None
+                else None
+            ),
             metadata_path=metadata_path,
         )
 
@@ -586,6 +612,8 @@ def create_radar_config(
     cfg_timeout_s: float = 1.0,
     data_timeout_s: float = 0.05,
     sync_timeout_s: float = 1.0,
+    sync_interval_s: float = 2.0,
+    sync_burst_samples: int = 3,
     startup_delay_estimate_us: float = 604.0,
     default_start_lead_us: int = 200_000,
     mss_clock_hz: float = _MSS_CLOCK_HZ,
@@ -617,6 +645,10 @@ def create_radar_config(
         cfg_timeout_s: Read timeout for ``cfg_port`` in seconds.
         data_timeout_s: Read timeout for ``data_port`` in seconds.
         sync_timeout_s: Maximum wait for ``SYNC_START_CYCLES`` after start.
+        sync_interval_s: Seconds between periodic firmware ``sync`` CLI queries
+            during recording (``0`` disables periodic mid-recording queries).
+        sync_burst_samples: Number of consecutive ``sync`` CLI queries per
+            sync burst (keeps the lowest-RTT sample).
         startup_delay_estimate_us: Estimated microseconds between sending
             ``sensorStart`` and the first frame trigger.
         default_start_lead_us: Default lead time in microseconds when
@@ -653,6 +685,8 @@ def create_radar_config(
         cfg_timeout_s=cfg_timeout_s,
         data_timeout_s=data_timeout_s,
         sync_timeout_s=sync_timeout_s,
+        sync_interval_s=sync_interval_s,
+        sync_burst_samples=sync_burst_samples,
         startup_delay_estimate_us=startup_delay_estimate_us,
         default_start_lead_us=default_start_lead_us,
         mss_clock_hz=mss_clock_hz,
@@ -703,6 +737,8 @@ def load_radar_config_from_toml(
         "cfg_timeout_s",
         "data_timeout_s",
         "sync_timeout_s",
+        "sync_interval_s",
+        "sync_burst_samples",
         "startup_delay_estimate_us",
         "default_start_lead_us",
         "mss_clock_hz",
@@ -722,6 +758,8 @@ def load_radar_config_from_toml(
         kwargs["data_baudrate"] = int(kwargs["data_baudrate"])
     if "rtt_samples" in kwargs:
         kwargs["rtt_samples"] = int(kwargs["rtt_samples"])
+    if "sync_burst_samples" in kwargs:
+        kwargs["sync_burst_samples"] = int(kwargs["sync_burst_samples"])
     if "default_start_lead_us" in kwargs:
         kwargs["default_start_lead_us"] = int(kwargs["default_start_lead_us"])
     if "tlv_detected_points" in kwargs:
@@ -927,6 +965,107 @@ def _read_sync_start_cycles(cfg_ser: serial.Serial, timeout_s: float = 1.0) -> i
     )
 
 
+def _query_dsp_sync(
+    cfg_ser: serial.Serial,
+    seq: int,
+    timeout_s: float = 1.0,
+    cli_prompt: bytes = _DEFAULT_CLI_PROMPT,
+) -> dict[str, Any] | None:
+    """Send ``sync <seq>`` over the CFG port and parse the DSP cycle response.
+
+    Args:
+        cfg_ser: Open serial connection for the radar CLI port.
+        seq: Sequence identifier echoed back by the firmware.
+        timeout_s: Maximum time in seconds to wait for a response.
+        cli_prompt: Expected CLI prompt bytes terminating each command reply.
+
+    Returns:
+        Dictionary containing host round-trip timestamps and DSS cycle counts,
+        or ``None`` if the firmware does not recognize the ``sync`` command.
+
+    Raises:
+        RadarError: If the firmware replies with an error message.
+        TimeoutError: If no matching response arrives within ``timeout_s``.
+    """
+    prompt_text = cli_prompt.decode("ascii", errors="ignore")
+    cfg_ser.reset_input_buffer()
+    cmd = f"sync {seq}\n".encode("ascii")
+    t0_ns = time.time_ns()
+    cfg_ser.write(cmd)
+
+    deadline = time.monotonic() + timeout_s
+    pattern = re.compile(rf"SYNC\s+{seq}\s+(\d+)\s+(\d+)")
+    buf = ""
+
+    while time.monotonic() < deadline:
+        line = cfg_ser.read_until(b"\n").decode("ascii", errors="ignore")
+        if not line:
+            continue
+        buf += line
+        match = pattern.search(line)
+        if match:
+            t1_ns = time.time_ns()
+            if prompt_text not in line[match.end() :]:
+                cfg_ser.read_until(cli_prompt)
+            t0_us = t0_ns // 1_000
+            t1_us = t1_ns // 1_000
+            return {
+                "seq": seq,
+                "t0_us": t0_us,
+                "t1_us": t1_us,
+                "sync_us": (t0_us + t1_us) / 2.0,
+                "rtt_us": t1_us - t0_us,
+                "dss_rx_cycles": int(match.group(1)),
+                "dss_reply_cycles": int(match.group(2)),
+            }
+        if "not recognized as a CLI command" in line:
+            if prompt_text not in line:
+                cfg_ser.read_until(cli_prompt)
+            return None
+        if "Error" in line:
+            if prompt_text not in line:
+                cfg_ser.read_until(cli_prompt)
+            raise RadarError(f"Radar error on 'sync {seq}': {buf.strip()}")
+        if prompt_text in line:
+            return None
+
+    raise TimeoutError(f"Timed out waiting for SYNC {seq} on CFG port. Buffer: {buf!r}")
+
+
+def _sample_dsp_sync_burst(
+    cfg_ser: serial.Serial,
+    next_seq: int,
+    samples: int = 3,
+    timeout_s: float = 1.0,
+    cli_prompt: bytes = _DEFAULT_CLI_PROMPT,
+) -> tuple[dict[str, Any] | None, int]:
+    """Run ``samples`` firmware ``sync`` queries and return the lowest-RTT sample.
+
+    Args:
+        cfg_ser: Open serial connection for the radar CLI port.
+        next_seq: Starting sequence number for the burst.
+        samples: Number of consecutive ``sync`` queries to execute.
+        timeout_s: Per-query timeout in seconds.
+        cli_prompt: Expected CLI prompt bytes terminating each command reply.
+
+    Returns:
+        Tuple ``(best_sample, next_seq)`` where ``best_sample`` is ``None`` if
+        the firmware does not support ``sync``.
+    """
+    best: dict[str, Any] | None = None
+    seq = next_seq
+    for _ in range(samples):
+        sample = _query_dsp_sync(
+            cfg_ser, seq, timeout_s=timeout_s, cli_prompt=cli_prompt
+        )
+        seq += 1
+        if sample is None:
+            return None, seq
+        if best is None or sample["rtt_us"] < best["rtt_us"]:
+            best = sample
+    return best, seq
+
+
 def _parse_packet(
     pkt: bytes,
     tlv_detected_points: int = _TLV_DETECTED_POINTS,
@@ -976,11 +1115,21 @@ def _parse_packet(
     return int(frame_num), int(cpu_cycles), pts
 
 
-def _unwrap_cycle_counts(cycles: np.ndarray) -> np.ndarray:
+def _unwrap_cycle_counts(
+    cycles: np.ndarray,
+    approx_times_us: np.ndarray | None = None,
+    nominal_hz: float = _DSS_CLOCK_HZ,
+) -> np.ndarray:
     """Unwrap 32-bit wrapping DSP cycle counters into a monotonic ``uint64`` array.
+
+    When ``approx_times_us`` is provided, uses host arrival times to guide
+    unwrapping across gaps longer than one 32-bit wrap period (~7.16 s).
 
     Args:
         cycles: 1-D sequence or array of raw 32-bit DSP frame-start cycle counts.
+        approx_times_us: Optional 1-D array of approximate host arrival times in
+            microseconds aligned with ``cycles``.
+        nominal_hz: Nominal DSP TSCL clock frequency in Hz.
 
     Returns:
         Monotonic 1-D ``uint64`` array with 32-bit wraparounds unwrapped.
@@ -989,15 +1138,110 @@ def _unwrap_cycle_counts(cycles: np.ndarray) -> np.ndarray:
     if raw.size == 0:
         return raw.copy()
 
-    unwrapped = np.zeros_like(raw)
+    if approx_times_us is None:
+        unwrapped = np.zeros_like(raw)
+        unwrapped[0] = raw[0]
+        offset = np.uint64(0)
+        wrap_step = np.uint64(1 << 32)
+        for i in range(1, len(raw)):
+            if raw[i] < raw[i - 1]:
+                offset += wrap_step
+            unwrapped[i] = raw[i] + offset
+        return unwrapped
+
+    wrap = 1 << 32
+    half_wrap = wrap // 2
+    ticks_per_us = nominal_hz / 1_000_000.0
+    times = np.asarray(approx_times_us, dtype=np.float64)
+
+    unwrapped = np.zeros(len(raw), dtype=np.uint64)
     unwrapped[0] = raw[0]
-    offset = np.uint64(0)
-    wrap_step = np.uint64(1 << 32)
     for i in range(1, len(raw)):
-        if raw[i] < raw[i - 1]:
-            offset += wrap_step
-        unwrapped[i] = raw[i] + offset
+        c_exp = int(unwrapped[i - 1]) + round(
+            float(times[i] - times[i - 1]) * ticks_per_us
+        )
+        delta = (int(raw[i]) - c_exp) % wrap
+        if delta >= half_wrap:
+            delta -= wrap
+        unwrapped[i] = np.uint64(c_exp + delta)
     return unwrapped
+
+
+def _reestimate_timestamps_from_sync(
+    frame_cycles_unwrapped: np.ndarray,
+    pkt_times_us: np.ndarray,
+    sync_points: Sequence[dict[str, Any]],
+    nominal_hz: float = _DSS_CLOCK_HZ,
+) -> tuple[np.ndarray, float, str]:
+    """Map unwrapped DSP frame cycles to Unix epoch microseconds using ``sync`` anchors.
+
+    Fits a linear clock model when at least two anchors span at least 1.0 s and
+    the fitted frequency stays within ``_SYNC_DRIFT_TOLERANCE`` of
+    ``nominal_hz``; otherwise applies the nominal clock rate with a mean offset.
+
+    Args:
+        frame_cycles_unwrapped: 1-D ``uint64`` array of unwrapped frame-start
+            DSP cycle counts.
+        pkt_times_us: 1-D array of approximate host packet arrival times in
+            microseconds.
+        sync_points: Non-empty sequence of anchor dicts returned by
+            :func:`_query_dsp_sync`.
+        nominal_hz: Nominal DSP TSCL clock frequency in Hz.
+
+    Returns:
+        Tuple ``(timestamps_us, estimated_dss_hz, sync_method)``.
+    """
+    wrap = 1 << 32
+    half_wrap = wrap // 2
+    ticks_per_us = nominal_hz / 1_000_000.0
+
+    anchor_cycles: list[float] = []
+    anchor_times: list[float] = []
+    for sp in sync_points:
+        span_cycles = (sp["dss_reply_cycles"] - sp["dss_rx_cycles"]) & 0xFFFFFFFF
+        sync_c32 = (sp["dss_rx_cycles"] + span_cycles // 2) & 0xFFFFFFFF
+        nearest_idx = int(np.argmin(np.abs(pkt_times_us - sp["sync_us"])))
+        c_exp = int(frame_cycles_unwrapped[nearest_idx]) + round(
+            (sp["sync_us"] - float(pkt_times_us[nearest_idx])) * ticks_per_us
+        )
+        delta = (sync_c32 - c_exp) % wrap
+        if delta >= half_wrap:
+            delta -= wrap
+        anchor_cycles.append(float(c_exp + delta))
+        anchor_times.append(float(sp["sync_us"]))
+
+    c_arr = np.array(anchor_cycles, dtype=np.float64)
+    t_arr = np.array(anchor_times, dtype=np.float64)
+    c_ref = float(c_arr[0])
+    t_ref = float(t_arr[0])
+    dc = c_arr - c_ref
+    dt = t_arr - t_ref
+
+    span_s = float(np.max(t_arr) - np.min(t_arr)) / 1_000_000.0
+    if len(sync_points) >= 2 and span_s >= 1.0:
+        dc_mean = float(np.mean(dc))
+        dt_mean = float(np.mean(dt))
+        denom = float(np.sum((dc - dc_mean) ** 2))
+        if denom > 0.0:
+            slope_us_per_cycle = float(np.sum((dc - dc_mean) * (dt - dt_mean)) / denom)
+            if slope_us_per_cycle > 0.0:
+                fitted_hz = 1_000_000.0 / slope_us_per_cycle
+                if abs(fitted_hz - nominal_hz) / nominal_hz < _SYNC_DRIFT_TOLERANCE:
+                    intercept_us = t_ref + dt_mean - slope_us_per_cycle * dc_mean
+                    timestamps_us = np.round(
+                        intercept_us
+                        + (frame_cycles_unwrapped.astype(np.float64) - c_ref)
+                        * slope_us_per_cycle
+                    ).astype(np.int64)
+                    return timestamps_us, fitted_hz, "dsp_sync_linear_fit"
+
+    slope_us_per_cycle = 1_000_000.0 / nominal_hz
+    offset_us = float(np.mean(t_arr - dc * slope_us_per_cycle))
+    timestamps_us = np.round(
+        offset_us
+        + (frame_cycles_unwrapped.astype(np.float64) - c_ref) * slope_us_per_cycle
+    ).astype(np.int64)
+    return timestamps_us, nominal_hz, "dsp_sync_offset"
 
 
 def _compute_frame_timestamps_us(
@@ -1423,15 +1667,74 @@ def record(
                 level=logging.WARNING,
             )
 
+        sync_points: list[dict[str, Any]] = []
+        sync_seq = 1
+        sync_supported = True
+
+        best_sync, sync_seq = _sample_dsp_sync_burst(
+            cfg_ser,
+            sync_seq,
+            samples=config.sync_burst_samples,
+            timeout_s=config.sync_timeout_s,
+            cli_prompt=config.cli_prompt,
+        )
+        if best_sync is None:
+            sync_supported = False
+            _emit_status(
+                "[WARN] Firmware does not support 'sync' CLI command; "
+                "falling back to SYNC_START_CYCLES.",
+                on_status,
+                level=logging.WARNING,
+            )
+        else:
+            sync_points.append(best_sync)
+
         end_us = resolved_start_us + round(duration_s * 1_000_000)
+        sync_interval_us = (
+            round(config.sync_interval_s * 1_000_000)
+            if config.sync_interval_s > 0
+            else 0
+        )
+        next_sync_us = now_us() + sync_interval_us
         while now_us() < end_us:
+            cur_us = now_us()
+            if (
+                sync_supported
+                and sync_interval_us > 0
+                and cur_us >= next_sync_us
+                and (end_us - cur_us) > _SYNC_END_GUARD_US
+            ):
+                best_sync, sync_seq = _sample_dsp_sync_burst(
+                    cfg_ser,
+                    sync_seq,
+                    samples=config.sync_burst_samples,
+                    timeout_s=config.sync_timeout_s,
+                    cli_prompt=config.cli_prompt,
+                )
+                if best_sync is None:
+                    sync_supported = False
+                else:
+                    sync_points.append(best_sync)
+                next_sync_us = now_us() + sync_interval_us
             time.sleep(_POLL_INTERVAL_S)
 
         cfg_ser.write(b"sensorStop\n")
+        cfg_ser.read_until(config.cli_prompt)
         sensor_started = False
         if _STOP_SETTLE_S > 0:
             time.sleep(_STOP_SETTLE_S)
         reader.stop(timeout_s=_READER_JOIN_TIMEOUT_S)
+
+        if sync_supported:
+            best_sync, sync_seq = _sample_dsp_sync_burst(
+                cfg_ser,
+                sync_seq,
+                samples=config.sync_burst_samples,
+                timeout_s=config.sync_timeout_s,
+                cli_prompt=config.cli_prompt,
+            )
+            if best_sync is not None:
+                sync_points.append(best_sync)
         captured_packets = list(reader.packets)
     finally:
         if sensor_started and cfg_ser is not None:
@@ -1449,6 +1752,7 @@ def record(
         if data_ser is not None:
             data_ser.close()
 
+    pkt_times_us = np.array([ts for ts, _ in captured_packets], dtype=np.float64)
     parsed = [
         _parse_packet(pkt, tlv_detected_points=config.tlv_detected_points)
         for _, pkt in captured_packets
@@ -1456,14 +1760,36 @@ def record(
     if not parsed:
         raise RadarError("No frames captured! Check COM ports and 5V/3A power supply.")
 
-    timestamps_us, first_frame_start_us = _compute_frame_timestamps_us(
-        parsed=parsed,
-        fire_us=fire_us,
-        one_way_us=one_way_us,
-        startup_delay_us=startup_delay_us,
-        frame_period_ms=active_profile.frame_period_ms,
-        dss_clock_hz=config.dss_clock_hz,
-    )
+    estimated_dss_clock_hz: float | None
+    if sync_points:
+        cycles = np.array([p[1] for p in parsed], dtype=np.uint64)
+        unwrapped = _unwrap_cycle_counts(
+            cycles, approx_times_us=pkt_times_us, nominal_hz=config.dss_clock_hz
+        )
+        timestamps_us, fitted_dss_hz, sync_method = _reestimate_timestamps_from_sync(
+            unwrapped,
+            pkt_times_us,
+            sync_points,
+            nominal_hz=config.dss_clock_hz,
+        )
+        first_frame_start_us = float(timestamps_us[0])
+        estimated_dss_clock_hz = fitted_dss_hz
+        _emit_status(
+            f"[SYNC] Aligned {len(timestamps_us)} frames via {sync_method} "
+            f"({len(sync_points)} anchors, est_dss_hz={fitted_dss_hz:.3f})",
+            on_status,
+        )
+    else:
+        timestamps_us, first_frame_start_us = _compute_frame_timestamps_us(
+            parsed=parsed,
+            fire_us=fire_us,
+            one_way_us=one_way_us,
+            startup_delay_us=startup_delay_us,
+            frame_period_ms=active_profile.frame_period_ms,
+            dss_clock_hz=config.dss_clock_hz,
+        )
+        sync_method = "sync_start_cycles"
+        estimated_dss_clock_hz = None
 
     frame_numbers = np.array([p[0] for p in parsed], dtype=np.uint32)
     points_per_frame = [p[2] for p in parsed]
@@ -1520,6 +1846,9 @@ def record(
         total_frames=result.num_frames,
         dropped_frames=dropped,
         trimmed_to_window=config.trim_to_window,
+        sync_method=sync_method,
+        sync_anchors=len(sync_points),
+        estimated_dss_clock_hz=estimated_dss_clock_hz,
     )
     resolved_meta_path = _resolve_metadata_path(result.output_path, metadata_path)
     _save_metadata_json(metadata, resolved_meta_path)
@@ -1594,6 +1923,18 @@ def _build_arg_parser() -> argparse.ArgumentParser:
         help="Activity label stored inside the .npz archive",
     )
     parser.add_argument(
+        "--sync-interval",
+        type=float,
+        default=None,
+        help="Seconds between periodic `sync` CLI queries (0 disables periodic)",
+    )
+    parser.add_argument(
+        "--sync-burst-samples",
+        type=int,
+        default=None,
+        help="Number of consecutive `sync` CLI queries per burst",
+    )
+    parser.add_argument(
         "--compressed",
         action="store_true",
         help="Save the output archive using zlib compression",
@@ -1638,6 +1979,10 @@ def _main(
         radar_config.data_baudrate = args.data_baudrate
     if args.name is not None:
         radar_config.name = args.name
+    if args.sync_interval is not None:
+        radar_config.sync_interval_s = args.sync_interval
+    if args.sync_burst_samples is not None:
+        radar_config.sync_burst_samples = args.sync_burst_samples
     if args.trim_to_window:
         radar_config.trim_to_window = True
     if args.compressed:
