@@ -55,8 +55,10 @@ Also available: `load_radar_config_from_toml()` (load `RadarConfig` from TOML), 
 ## CLI Usage
 
 ```bash
-python record_radar.py --output dataset/run_01/radar.npz --duration 5 --label clapping
+python -m record_radar --output dataset/run_01/radar.npz --duration 5 --label clapping
 ```
+
+You can also run `record-radar` directly after installing the package.
 
 | Option | Default | Description |
 | --- | --- | --- |
@@ -72,6 +74,8 @@ python record_radar.py --output dataset/run_01/radar.npz --duration 5 --label cl
 | `--duration SECONDS` | `10.0` | Recording duration in seconds |
 | `--start-us US` | unset | Scheduled Unix epoch start time (µs) |
 | `--label LABEL` | `""` | Label stored with the recording |
+| `--sync-interval SECONDS` | `2.0` | Seconds between periodic `sync` CLI queries (`0` disables) |
+| `--sync-burst-samples N` | `3` | Consecutive `sync` CLI queries per burst |
 | `--compressed` | off | Compress the `.npz` archive with zlib |
 | `--trim-to-window` | off | Drop frames outside `[start_us, end_us]` |
 

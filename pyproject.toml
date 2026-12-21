@@ -18,9 +18,12 @@ har = [
     "torch>=2.16.0",
 ]
 
+[project.scripts]
+record-radar = "record_radar.__main__:_main"
+
 [tool.setuptools]
-py-modules = ["record_radar", "record_activites"]
+py-modules = ["record_activites"]
 
 [tool.setuptools.packages.find]
 where = ["."]
-include = ["har_training*"]
+include = ["record_radar*", "har_training*"]
