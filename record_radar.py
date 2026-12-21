@@ -1328,13 +1328,6 @@ def record(
     use_compression = config.compressed if compressed is None else compressed
     clean_label = label.strip() if label is not None else ""
 
-    if isinstance(start_us, datetime):
-        resolved_start_us = datetime_to_us(start_us)
-    elif start_us is None:
-        resolved_start_us = now_us() + config.default_start_lead_us
-    else:
-        resolved_start_us = int(start_us)
-
     cfg_ser: serial.Serial | None = None
     data_ser: serial.Serial | None = None
     reader: _PacketReader | None = None
@@ -1368,6 +1361,13 @@ def record(
             max_packet_size=config.max_packet_size,
         )
         reader.start()
+
+        if isinstance(start_us, datetime):
+            resolved_start_us = datetime_to_us(start_us)
+        elif start_us is None:
+            resolved_start_us = now_us() + config.default_start_lead_us
+        else:
+            resolved_start_us = int(start_us)
 
         start_str = datetime.fromtimestamp(resolved_start_us / 1_000_000).strftime(
             "%H:%M:%S.%f"
