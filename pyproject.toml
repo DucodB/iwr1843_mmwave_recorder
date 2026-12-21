@@ -4,19 +4,22 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "iwr1843-recorder"
-version = "0.2.0"
-description = "PTP-synchronized TI IWR1843BOOST Point Cloud recorder"
-requires-python = ">=3.10"
+version = "2.1.0"
+description = "Timestamped TI IWR1843BOOST Point Cloud recorder"
+readme = "README.md"
+requires-python = ">=3.12"
 dependencies = [
     "pyserial>=3.5",
-    "numpy>=1.24",
-    "polars>=1.0",
-    "tomli>=2.0; python_version < '3.11'",
-    "torch>=2.14.1",
+    "numpy>=2.5.5",
+]
+
+[project.optional-dependencies]
+har = [
+    "torch>=2.16.0",
 ]
 
 [tool.setuptools]
-py-modules = ["main", "record_radar", "record_activites"]
+py-modules = ["record_radar", "record_activites"]
 
 [tool.setuptools.packages.find]
 where = ["."]

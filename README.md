@@ -1,93 +1,104 @@
 # IWR1843 mmWave Recorder
 
-Record TI IWR1843BOOST point clouds to Parquet, with frame timestamps and activity labels. Train a CNN to recognise activities.
+Record TI IWR1843BOOST 4D point clouds (`x, y, z, doppler`) as a Python library or CLI, saving frame arrays to `.npz` and metadata to a separate `.json` file.
 
 ## Setup
 
-- Python 3.10+
-- IWR1843BOOST with the compatible firmware described below
+- Python 3.12+
+- IWR1843BOOST with compatible firmware (see below)
 - CFG and data UART connections
 
 Create and enable a virtual environment:
-
-```
-python -m venv .venv && source .venv/bin/activate
+```bash
+python -m venv .venv
+source .venv/bin/activate
 ```
 
 Install dependencies:
-```powershell
+```bash
 python -m pip install -e .
 ```
 
-Set the serial ports and profile path in [`radar_config.toml`](radar_config.toml).
-The sample radar profile is [`indoor_4cm.cfg`](indoor_4cm.cfg).
+Default serial ports and profile settings live in [`radar_config.toml`](radar_config.toml), and the sample radar profile is [`indoor_4cm.cfg`](indoor_4cm.cfg).
 
-## Record
+## Library Usage
 
-Record a five-second labeled session:
+```python
+from pathlib import Path
+from record_radar import (
+    create_radar_config,
+    load_radar_profile,
+    now_us,
+    record,
+)
 
-```powershell
-python record_radar.py --out-dir dataset/session_1/run_00 --duration 5 --label clapping
+config = create_radar_config(
+    cfg_port="/dev/ttyACM0",
+    data_port="/dev/ttyACM1",
+    cfg_baudrate=115200,
+    data_baudrate=921600,
+    name="iwr1843_front",
+)
+load_radar_profile(Path("indoor_4cm.cfg"), config=config)
+
+result, metadata = record(
+    config=config,
+    output_path=Path("dataset/run_01/radar.npz"),
+    duration_s=5.0,
+    start_us=now_us() + 1_000_000,
+    label="clapping",
+)
 ```
 
-Labels are listed in [`activities.md`](activities.md). Use a new output
-directory for each run. Without `--label`, the Parquet label is empty and the
-recording cannot be used for training.
+Also available: `load_radar_config_from_toml()` (load `RadarConfig` from TOML), `datetime_to_us()`, `load_recording_npz()`, and `load_metadata_json()`.
 
-Recorder options:
+## CLI Usage
+
+```bash
+python record_radar.py --output dataset/run_01/radar.npz --duration 5 --label clapping
+```
 
 | Option | Default | Description |
 | --- | --- | --- |
 | `--config PATH` | `radar_config.toml` | TOML configuration file |
-| `--out-dir PATH` | `dataset/run_01` | Directory for the Parquet and metadata files |
-| `--duration SECONDS` | `10.0` | Recording duration |
-| `--start-us UNIX_EPOCH_US` | unset | Optional scheduled start time in Unix-epoch microseconds |
-| `--label LABEL` | unset | Activity label stored with every frame |
-| `--skip-config` | off | Do not send the radar configuration over the CFG port |
+| `--profile PATH` | from TOML | Radar `.cfg` profile override |
+| `--cfg-port PORT` | from TOML | CLI serial port override |
+| `--data-port PORT` | from TOML | Data serial port override |
+| `--cfg-baudrate RATE` | from TOML | CLI baud rate override |
+| `--data-baudrate RATE` | from TOML | Data baud rate override |
+| `--name NAME` | from TOML | Radar unit name override |
+| `--output PATH` | `dataset/run_01/radar.npz` | Output `.npz` path (or existing directory) |
+| `--metadata-output PATH` | next to `--output` | Output `.json` metadata path |
+| `--duration SECONDS` | `10.0` | Recording duration in seconds |
+| `--start-us US` | unset | Scheduled Unix epoch start time (µs) |
+| `--label LABEL` | `""` | Label stored with the recording |
+| `--compressed` | off | Compress the `.npz` archive with zlib |
+| `--trim-to-window` | off | Drop frames outside `[start_us, end_us]` |
 
-Use `--skip-config` only if the radar is already configured. See every available
-option in the terminal with `python record_radar.py --help`.
+## Output Format
 
-Each output directory contains:
+Each run produces two files:
 
-- `radar.parquet`: one row per frame, with `timestamp_us`, `frame_number`,
-  `num_points`, `label`, and detected `(x, y, z, doppler)` points.
-- `metadata.json`: radar settings, timing information, and frame/drop counts.
+- `<name>.npz`: `timestamps_us` (`int64`), `frame_numbers` (`uint32`), `num_points` (`uint32`), `points` (`float32`, shape `(N_total, 4)`), `point_offsets` (`int64`, frame `i` is `points[offset[i]:offset[i+1]]`), and `label`. Loads with `np.load(path, allow_pickle=False)`.
+- `<name>.json`: `RecordingMetadata` with ports, baud rates, profile path, chirp parameters, timing/sync measurements, and frame/drop counts.
 
 ### Batch activity recording
 
-Run `python record_activites.py` to record a randomized batch. It reads labels
-from `activities.md`, displays each activity before recording, and saves 20
-five-second runs under `dataset/session_x/run_00` through `run_19`. It uses
-`radar_config.toml`; edit `out_dir`, `duration_s`, or the loop count in the
-script to change the output location or recording plan.
+Run `python record_activites.py` to record a randomized batch. It reads labels from `activities.md`, displays each activity before recording, and saves 20 five-second runs under `dataset/session_x/run_00` through `run_19`. It uses `radar_config.toml`; edit `out_dir`, `duration_s`, or the loop count in the script to change the output location or recording plan.
 
-## Train and predict activities
+## HAR Training
 
-Install dependencies as above, then collect several labeled sessions per
-activity. The trainer reads `radar.parquet` files recursively:
+Install the optional training dependency with `python -m pip install -e ".[har]"`.
+The CNN trainer in `har_training/har_cnn.py` reads `.npz` recording files:
 
-```text
-dataset/
-  session_1/run_00/radar.parquet
-  session_1/run_01/radar.parquet
-  session_2/run_00/radar.parquet
+```bash
+python har_training/har_cnn.py train --data-dir dataset
+python har_training/har_cnn.py predict har_training/har_model.pt dataset/session_1/run_00/radar.npz
 ```
 
-Train on the repository's `dataset/` folder:
+Run `python har_training/har_cnn.py --help` for all options.
 
-```powershell
-python har_training\har_cnn.py train --data-dir dataset
-```
-
-The trainer uses an approximately 80/20 split per activity, keeping each
-recording file wholly in either training or validation. It requires at least
-two recordings per activity. The best checkpoint is saved to
-`har_training/har_model.pt`. Training also writes separate reports for the
-training and validation recordings to `har_training/har_model.train.metrics.json`
-and `har_training/har_model.metrics.json`. Each includes accuracy, loss,
-per-activity precision/recall/F1/support, macro and weighted averages, and a
-confusion matrix (actual labels are rows; predictions are columns).
+The trainer uses an approximately 80/20 split per activity, keeping each recording file wholly in either training or validation. It requires at least two recordings per activity. The best checkpoint is saved to `har_training/har_model.pt`. Training also writes separate reports for the training and validation recordings to `har_training/har_model.train.metrics.json` and `har_training/har_model.metrics.json`. Each includes accuracy, loss, per-activity precision/recall/F1/support, macro and weighted averages, and a confusion matrix (actual labels are rows; predictions are columns).
 
 CNN CLI options:
 
@@ -103,21 +114,6 @@ CNN CLI options:
 | `predict` | `CHECKPOINT` | required | Path to the saved model checkpoint |
 | `predict` | `RECORDING` | required | Path to the `radar.parquet` file to classify |
 
-Classify a recording:
+## Firmware and Timestamps
 
-```powershell
-python har_training\har_cnn.py predict har_training\har_model.pt dataset\session_1\run_00\radar.parquet
-```
-
-Show all trainer commands and options with
-`python har_training\har_cnn.py --help`, or show options for a subcommand with
-`python har_training\har_cnn.py train --help` and
-`python har_training\har_cnn.py predict --help`.
-
-## Firmware and timestamps
-
-The recorder requires the repository's compatible MSS/DSS firmware: it must
-put the DSP frame-start cycle count in `timeCpuCycles` and print
-`SYNC_START_CYCLES <count>` after the first frame. The timestamp uses the
-host's system clock, so the host must be synchronized to PTP for comparison
-with other PTP devices.
+Requires the repository's MSS/DSS firmware, which puts the DSP frame-start cycle count in `timeCpuCycles` and prints `SYNC_START_CYCLES <count>` after the first frame. Timestamps use the host system clock, so synchronize the host to PTP when aligning with other devices.

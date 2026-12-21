@@ -1,15 +1,16 @@
 """Train a temporal point-cloud CNN from labeled radar recordings.
 
-Store each recording session as its own radar.parquet file. The activity label
-is read from the Parquet ``label`` column
+Store each recording session as its own ``.npz`` file (produced by
+``record_radar.py``). The activity label is read from the archive ``label``
+entry:
 
     data/
-      session_01/radar.parquet
-      session_02/radar.parquet
+      session_01/radar.npz
+      session_02/radar.npz
 
-Each Parquet file must contain ``label``, ``frame_number``, and ``points``.
-The train/validation split is stratified 80/20 by whole recording file, and
-the complete session is one model example.
+Each ``.npz`` file must contain ``label``, ``frame_numbers``, ``points``, and
+``point_offsets``. The train/validation split is stratified 80/20 by whole
+recording file, and the complete session is one model example.
 """
 
 from __future__ import annotations
@@ -21,7 +22,6 @@ from pathlib import Path
 import random
 
 import numpy as np
-import polars as pl
 import torch
 from torch import nn
 from torch.utils.data import DataLoader, Dataset
@@ -35,50 +35,56 @@ class Recording:
     frame_numbers: np.ndarray
 
 
-def load_recording(path: Path) -> Recording:
-    """Load a parquet recording as a sequence of variable-sized point clouds."""
-    try:
-        rows = pl.read_parquet(path).select("frame_number", "points", "label").to_dicts()
-    except pl.exceptions.ColumnNotFoundError as error:
-        raise ValueError(
-            f"{path} must contain a 'label' column. Re-record it with --label."
-        ) from error
-    if not rows:
+def load_recording(path: Path, require_label: bool = True) -> Recording:
+    """Load an ``.npz`` recording as a sequence of variable-sized point clouds."""
+    required_keys = {"frame_numbers", "points", "point_offsets", "label"}
+    with np.load(path, allow_pickle=False) as data:
+        missing = sorted(required_keys - set(data.files))
+        if missing:
+            raise ValueError(
+                f"{path} is missing required .npz field(s): {', '.join(missing)}."
+            )
+        label = str(data["label"].item()).strip()
+        frame_numbers = np.asarray(data["frame_numbers"], dtype=np.int64)
+        all_points = np.asarray(data["points"], dtype=np.float32)
+        point_offsets = np.asarray(data["point_offsets"], dtype=np.int64)
+
+    if require_label and not label:
+        raise ValueError(f"{path} contains an empty activity label. Re-record it with --label.")
+    if len(frame_numbers) == 0:
         raise ValueError(f"No frames found in {path}")
-
-    labels = {str(row["label"]).strip() for row in rows if row["label"] is not None}
-    if len(labels) != 1 or any(row["label"] is None for row in rows):
+    if len(point_offsets) != len(frame_numbers) + 1:
         raise ValueError(
-            f"{path} must have one non-empty label value shared by all frames."
+            f"Expected point_offsets length {len(frame_numbers) + 1} in {path}, "
+            f"got {len(point_offsets)}."
         )
-    label = labels.pop()
-    if not label:
-        raise ValueError(f"{path} contains an empty activity label.")
+    if all_points.size == 0:
+        all_points = np.empty((0, 4), dtype=np.float32)
+    elif all_points.ndim != 2 or all_points.shape[1] != 4:
+        raise ValueError(f"Expected points of shape (N, 4) (x, y, z, doppler) in {path}.")
+    if (
+        point_offsets[0] < 0
+        or point_offsets[-1] > len(all_points)
+        or np.any(np.diff(point_offsets) < 0)
+    ):
+        raise ValueError(f"Invalid point_offsets bounds in {path}.")
 
-    frames = []
-    frame_numbers = []
-    for row in rows:
-        points = np.asarray(row["points"], dtype=np.float32)
-        if points.size == 0:
-            points = np.empty((0, 4), dtype=np.float32)
-        elif points.size % 4:
-            raise ValueError(f"Expected x, y, z, doppler values in {path}")
-        else:
-            points = points.reshape(-1, 4)
-        frames.append(points)
-        frame_numbers.append(int(row["frame_number"]))
+    frames = [
+        all_points[int(point_offsets[i]) : int(point_offsets[i + 1])].copy()
+        for i in range(len(frame_numbers))
+    ]
     if len(frames) < 2:
         raise ValueError(f"{path} must contain at least two frames.")
-    return Recording(path, label, frames, np.asarray(frame_numbers, dtype=np.int64))
+    return Recording(path, label, frames, frame_numbers)
 
 
 def discover_recordings(data_root: Path) -> tuple[list[Recording], list[str]]:
-    """Find sessions and collect their class names from the parquet label column."""
-    paths = sorted(data_root.rglob("radar.parquet"))
+    """Find ``.npz`` sessions and collect their class names from the ``label`` entry."""
+    paths = sorted(data_root.rglob("*.npz"))
     if not paths:
-        raise FileNotFoundError(f"No radar.parquet files found under {data_root}.")
+        raise FileNotFoundError(f"No .npz files found under {data_root}.")
 
-    recordings = [load_recording(path) for path in paths]
+    recordings = [load_recording(path, require_label=True) for path in paths]
     labels = sorted({recording.label for recording in recordings})
     if len(labels) < 2:
         raise ValueError("At least two distinct activity labels are required.")
@@ -427,7 +433,7 @@ def predict(args: argparse.Namespace) -> None:
     mean = np.asarray(checkpoint["mean"], dtype=np.float32)
     std = np.asarray(checkpoint["std"], dtype=np.float32)
     max_points = int(checkpoint["max_points"])
-    recording = load_recording(args.recording)
+    recording = load_recording(args.recording, require_label=False)
     if len(recording.frames) < 2:
         raise ValueError(f"{args.recording} must contain at least two frames.")
 
@@ -445,11 +451,14 @@ def predict(args: argparse.Namespace) -> None:
         probabilities = torch.softmax(logits, dim=1)[0]
     predicted = int(probabilities.argmax().item())
     actual = recording.label
-    result = "correct" if actual == labels[predicted] else f"actual {actual}"
+    if actual:
+        suffix = "; correct" if actual == labels[predicted] else f"; actual {actual}"
+    else:
+        suffix = ""
     print(
         "------------------------------------------------------------------------------------------\n"
         f"{args.recording}: predicted {labels[predicted]} "
-        f"(confidence {probabilities[predicted].item():.3f}; {result})"
+        f"(confidence {probabilities[predicted].item():.3f}{suffix})"
         "\n------------------------------------------------------------------------------------------"
     )
 
@@ -465,7 +474,7 @@ def build_parser() -> argparse.ArgumentParser:
         "--data-dir",
         type=Path,
         default=Path(__file__).resolve().parent / "dataset",
-        help="Root containing one or more session folders with radar.parquet files.",
+        help="Root containing one or more session folders with .npz recording files.",
     )
     train_parser.add_argument(
         "--output",
@@ -482,7 +491,7 @@ def build_parser() -> argparse.ArgumentParser:
     train_parser.set_defaults(func=train)
 
     predict_parser = subparsers.add_parser(
-        "predict", help="Classify one activity session in a radar.parquet file."
+        "predict", help="Classify one activity session in an .npz recording file."
     )
     predict_parser.add_argument("checkpoint", type=Path)
     predict_parser.add_argument("recording", type=Path)

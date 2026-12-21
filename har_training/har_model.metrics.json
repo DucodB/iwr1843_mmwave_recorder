@@ -1,6 +1,6 @@
 {
   "validation_samples": 14,
-  "loss": 0.15561911902789557,
+  "loss": 0.1562963073541011,
   "accuracy": 1.0,
   "macro_avg": {
     "precision": 1.0,

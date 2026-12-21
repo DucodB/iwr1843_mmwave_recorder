@@ -1,4 +1,3 @@
-from datetime import datetime, timezone
 from pathlib import Path
 from random import randint
 import argparse
@@ -6,24 +5,25 @@ import argparse
 import threading
 import tkinter as tk
 
-from record_radar import load_config, now_us, record
+from record_radar import load_radar_config_from_toml, now_us, record
 
 
 def main():
     parser = argparse.ArgumentParser(description="Record multiple sessions of radar data for different activities")
+    parser.add_argument("--config", type=Path, default=Path("radar_config.toml"), help="TOML configuration file")
     parser.add_argument("--duration", type=float, default=5.0, help="Recording duration in seconds")
     parser.add_argument("--session_name", type=str, default="session_1", help="Output directory")
     parser.add_argument("--iterations", type=int, default=20, help="Number of iterations")
 
     args = parser.parse_args()
 
-    cfg = load_config(Path("radar_config.toml"))
-    out_dir = Path("dataset/" + args.session_name)
+    config = load_radar_config_from_toml(args.config)
+    out_dir = Path("dataset") / args.session_name
     duration_s = args.duration
 
     # read activites from activities.md
-    with open("activities.md", "r") as f:
-        activities = f.read().splitlines()
+    with open("activities.md", "r", encoding="utf-8") as f:
+        activities = [line.strip() for line in f.read().splitlines() if line.strip()]
 
     print(f"Starting recording session for {len(activities)} activities for {duration_s} seconds each. Output directory: {out_dir}")
 
@@ -56,15 +56,17 @@ def main():
             print(f"Recording activity: {activity}")
             print("=================================================================")
 
-            df = record(
-                cfg=cfg,
-                out_dir=out_dir / f"run_{i:02d}",
+            result, metadata = record(
+                config=config,
+                output_path=out_dir / f"run_{i:02d}" / "radar.npz",
                 duration_s=duration_s,
                 start_us=start_us,
-                send_config=True,
-                label = activity
+                label=activity,
             )
-            print(f"Recorded {len(df)} samples for activity: {activity}")
+            print(
+                f"Recorded {result.num_frames} frames for activity: {activity} "
+                f"(saved {result.output_path}, {metadata.metadata_path})"
+            )
         root.after(0, text.set, "Done")
     threading.Thread(target=run, daemon=True).start()
     root.mainloop()
