@@ -13,7 +13,6 @@ from .config import (
     load_radar_profile,
 )
 from .recorder import record
-from .storage import RecordingMetadata, RecordingResult
 
 logger = logging.getLogger("record_radar")
 
@@ -105,16 +104,11 @@ def _build_arg_parser() -> argparse.ArgumentParser:
     return parser
 
 
-def _main(
-    argv: Sequence[str] | None = None,
-) -> tuple[RecordingResult, RecordingMetadata]:
-    """Run the radar recorder CLI and return ``(result, metadata)``.
+def _main(argv: Sequence[str] | None = None) -> None:
+    """Run the radar recorder CLI.
 
     Args:
         argv: Optional list of CLI argument strings (defaults to ``sys.argv[1:]``).
-
-    Returns:
-        Tuple of :class:`RecordingResult` and :class:`RecordingMetadata`.
     """
     logging.basicConfig(level=logging.INFO, format="%(message)s")
     parser = _build_arg_parser()
@@ -149,7 +143,7 @@ def _main(
         load_radar_profile(args.profile, config=radar_config)
 
     try:
-        return record(
+        record(
             config=radar_config,
             output_path=args.output,
             duration_s=args.duration,
