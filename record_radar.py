@@ -1645,15 +1645,19 @@ def _main(
     if args.profile is not None:
         load_radar_profile(args.profile, config=radar_config)
 
-    return record(
-        config=radar_config,
-        output_path=args.output,
-        duration_s=args.duration,
-        start_us=args.start_us,
-        label=args.label,
-        compressed=radar_config.compressed,
-        metadata_path=args.metadata_output,
-    )
+    try:
+        return record(
+            config=radar_config,
+            output_path=args.output,
+            duration_s=args.duration,
+            start_us=args.start_us,
+            label=args.label,
+            compressed=radar_config.compressed,
+            metadata_path=args.metadata_output,
+        )
+    except KeyboardInterrupt:
+        logger.info("Recording interrupted. No data was stored. Radar sensor stopped.")
+        raise SystemExit(130) from None
 
 
 if __name__ == "__main__":
