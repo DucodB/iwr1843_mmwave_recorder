@@ -186,14 +186,17 @@ def record(
     compressed: bool | None = None,
     metadata_path: str | Path | None = None,
     on_status: Callable[[str], None] | None = None,
+    lead_s: float = 0.0,
+    trim_to_window: bool | None = None,
 ) -> tuple[RecordingResult, RecordingMetadata]:
     """Record synchronized radar frames for ``duration_s`` starting at ``start_us``.
 
     Opens both UART ports, pushes the ``.cfg`` profile, calibrates one-way UART
-    delay, waits until the scheduled trigger time, captures TLV point cloud
-    packets for ``duration_s`` seconds (sampling periodic firmware ``sync``
-    anchors if supported), computes microsecond timestamps, and saves arrays to
-    ``.npz`` with metadata in a separate ``.json`` file.
+    delay, waits until ``start_us - lead_s`` to trigger capture, collects TLV
+    point cloud packets until ``start_us + duration_s`` (sampling periodic
+    firmware ``sync`` anchors if supported), computes microsecond timestamps,
+    optionally trims frames to ``[start_us, start_us + duration_s]``, and saves
+    arrays to ``.npz`` with metadata in a separate ``.json`` file.
 
     Args:
         config: :class:`RadarConfig` returned by :func:`create_radar_config` or
@@ -209,19 +212,28 @@ def record(
         metadata_path: Optional path (or existing directory) for the ``.json``
             metadata file. Defaults next to ``output_path``.
         on_status: Optional callback receiving human-readable status messages.
+        lead_s: Optional seconds to start the sensor early before ``start_us``
+            (must be non-negative). Capture still ends at
+            ``start_us + duration_s``.
+        trim_to_window: Optional override for ``config.trim_to_window``. When
+            enabled, frames outside ``[start_us, start_us + duration_s]`` are
+            discarded before saving.
 
     Returns:
         Tuple ``(result, metadata)`` containing the saved
         :class:`RecordingResult` and :class:`RecordingMetadata`.
 
     Raises:
-        ValueError: If ``duration_s <= 0`` or no radar profile is available.
-        RadarError: If ``start_us`` is in the past, RTT calibration fails, the
-            radar reports a config error, or no frames are captured.
+        ValueError: If ``duration_s <= 0``, ``lead_s < 0``, or no radar profile
+            is available.
+        RadarError: If ``start_us - lead_s`` is in the past, RTT calibration
+            fails, the radar reports a config error, or no frames are captured.
         TimeoutError: If ``SYNC_START_CYCLES`` is not received before timeout.
     """
     if duration_s <= 0:
         raise ValueError(f"duration_s must be positive, got {duration_s}.")
+    if lead_s < 0:
+        raise ValueError(f"lead_s must be non-negative, got {lead_s}.")
 
     active_profile = profile if profile is not None else config.profile
     if active_profile is None:
@@ -231,6 +243,8 @@ def record(
         )
 
     use_compression = config.compressed if compressed is None else compressed
+    use_trim = config.trim_to_window if trim_to_window is None else trim_to_window
+    lead_us = round(lead_s * 1_000_000)
     clean_label = label.strip() if label is not None else ""
 
     cfg_ser: serial.Serial | None = None
@@ -270,24 +284,41 @@ def record(
         if isinstance(start_us, datetime):
             resolved_start_us = datetime_to_us(start_us)
         elif start_us is None:
-            resolved_start_us = now_us() + config.default_start_lead_us
+            resolved_start_us = now_us() + config.default_start_lead_us + lead_us
         else:
             resolved_start_us = int(start_us)
 
+        capture_start_us = resolved_start_us - lead_us
         start_str = datetime.fromtimestamp(resolved_start_us / 1_000_000).strftime(
             "%H:%M:%S.%f"
         )
+        capture_start_str = datetime.fromtimestamp(
+            capture_start_us / 1_000_000
+        ).strftime("%H:%M:%S.%f")
         fire_us = round(
-            resolved_start_us - one_way_us - config.startup_delay_estimate_us
+            capture_start_us - one_way_us - config.startup_delay_estimate_us
         )
         if fire_us < now_us():
+            if lead_us > 0:
+                raise RadarError(
+                    f"start_us ({start_str}) minus lead_s ({lead_s}s) is already "
+                    "in the past!"
+                )
             raise RadarError(f"start_us ({start_str}) is already in the past!")
 
-        _emit_status(
-            f"[SYNC] Waiting to start '{config.name}' at {start_str} "
-            f"(fire_us={fire_us}) for {duration_s}s...",
-            on_status,
-        )
+        if lead_us > 0:
+            _emit_status(
+                f"[SYNC] Waiting to start '{config.name}' at {capture_start_str} "
+                f"(target={start_str}, lead={lead_s}s, fire_us={fire_us}) "
+                f"for {duration_s}s...",
+                on_status,
+            )
+        else:
+            _emit_status(
+                f"[SYNC] Waiting to start '{config.name}' at {start_str} "
+                f"(fire_us={fire_us}) for {duration_s}s...",
+                on_status,
+            )
         _wait_until_us(fire_us)
 
         cfg_ser.reset_input_buffer()
@@ -416,7 +447,7 @@ def record(
     frame_numbers = np.array([p[0] for p in parsed], dtype=np.uint32)
     points_per_frame = [p[2] for p in parsed]
 
-    if config.trim_to_window:
+    if use_trim:
         mask = (timestamps_us >= resolved_start_us) & (timestamps_us <= end_us)
         if not np.any(mask):
             raise RadarError(
@@ -428,6 +459,7 @@ def record(
         points_per_frame = [
             pts for pts, keep in zip(points_per_frame, mask, strict=True) if keep
         ]
+        first_frame_start_us = float(timestamps_us[0])
 
     dropped = _compute_dropped_frames(frame_numbers)
     if dropped > 0:
@@ -467,7 +499,7 @@ def record(
         dss_clock_hz=config.dss_clock_hz,
         total_frames=result.num_frames,
         dropped_frames=dropped,
-        trimmed_to_window=config.trim_to_window,
+        trimmed_to_window=use_trim,
         sync_method=sync_method,
         sync_anchors=len(sync_points),
         estimated_dss_clock_hz=estimated_dss_clock_hz,

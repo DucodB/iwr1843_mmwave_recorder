@@ -97,6 +97,12 @@ def _build_arg_parser() -> argparse.ArgumentParser:
         help="Save the output archive using zlib compression",
     )
     parser.add_argument(
+        "--lead-s",
+        type=float,
+        default=0.0,
+        help="Seconds to start the sensor early before --start-us",
+    )
+    parser.add_argument(
         "--trim-to-window",
         action="store_true",
         help="Discard frames timestamped outside [start_us, end_us]",
@@ -151,6 +157,7 @@ def _main(argv: Sequence[str] | None = None) -> None:
             label=args.label,
             compressed=radar_config.compressed,
             metadata_path=args.metadata_output,
+            lead_s=args.lead_s,
         )
     except KeyboardInterrupt:
         logger.info("Recording interrupted. No data was stored. Radar sensor stopped.")

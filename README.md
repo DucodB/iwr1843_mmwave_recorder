@@ -77,6 +77,7 @@ You can also run `record-radar` directly after installing the package.
 | `--sync-interval SECONDS` | `2.0` | Seconds between periodic `sync` CLI queries (`0` disables) |
 | `--sync-burst-samples N` | `3` | Consecutive `sync` CLI queries per burst |
 | `--compressed` | off | Compress the `.npz` archive with zlib |
+| `--lead-s SECONDS` | `0.0` | Seconds to start sensor early before `--start-us` |
 | `--trim-to-window` | off | Drop frames outside `[start_us, end_us]` |
 
 ## Output Format
